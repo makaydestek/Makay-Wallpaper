@@ -2,8 +2,10 @@ package com.makay.wallpaper.ui
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -111,11 +113,11 @@ fun SettingsScreen(onNavigateBack: () -> Unit) {
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(
-                LanguageManager.t("Görünüm", "Appearance", context),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
+            SettingsAccordion(
+                title = LanguageManager.t("Görünüm", "Appearance", context),
+                description = LanguageManager.t("Tema ve renk tercihleri", "Theme and color preferences", context),
+                initiallyExpanded = true
+            ) {
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -177,11 +179,12 @@ fun SettingsScreen(onNavigateBack: () -> Unit) {
                 }
             }
 
-            Text(
-                LanguageManager.t("Cihaz ve dil", "Device and language", context),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
+            }
+            SettingsAccordion(
+                title = LanguageManager.t("Cihaz ve dil", "Device and language", context),
+                description = LanguageManager.t("Kullanım profili ve arayüz dili", "Usage profile and interface language", context),
+                initiallyExpanded = true
+            ) {
             Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                 Column(Modifier.padding(16.dp)) {
                     PlatformManager.Platform.entries.forEach { platform ->
@@ -218,11 +221,11 @@ fun SettingsScreen(onNavigateBack: () -> Unit) {
                 }
             }
 
-            Text(
-                LanguageManager.t("Ana menü", "Home menu", context),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
+            }
+            SettingsAccordion(
+                title = LanguageManager.t("Ana menü", "Home menu", context),
+                description = LanguageManager.t("Ana ekranda gösterilecek kontroller", "Controls shown on the home screen", context)
+            ) {
             Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     TriggerRow(
@@ -245,11 +248,11 @@ fun SettingsScreen(onNavigateBack: () -> Unit) {
                 }
             }
 
-            Text(
-                LanguageManager.t("Tetikleyiciler", "Triggers", context),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
+            }
+            SettingsAccordion(
+                title = LanguageManager.t("Tetikleyiciler", "Triggers", context),
+                description = LanguageManager.t("Duvar kâğıdının hangi olaylarda değişeceği", "Events that change the wallpaper", context)
+            ) {
             Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                 Column(Modifier.padding(8.dp)) {
                     TriggerRow(
@@ -283,11 +286,11 @@ fun SettingsScreen(onNavigateBack: () -> Unit) {
                 }
             }
 
-            Text(
-                LanguageManager.t("Dokunma jestleri", "Touch gestures", context),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
+            }
+            SettingsAccordion(
+                title = LanguageManager.t("Dokunma jestleri", "Touch gestures", context),
+                description = LanguageManager.t("Çift ve üç dokunuş eylemleri ile kurulum", "Double and triple tap actions and setup", context)
+            ) {
             Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     var statusTick by remember { mutableStateOf(0) }
@@ -432,11 +435,11 @@ fun SettingsScreen(onNavigateBack: () -> Unit) {
                 }
             }
 
-            Text(
-                LanguageManager.t("Ekrana sığdırma", "Fit to screen", context),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
+            }
+            SettingsAccordion(
+                title = LanguageManager.t("Ekrana sığdırma", "Fit to screen", context),
+                description = LanguageManager.t("Görsel kadrajı, önizleme ve çözünürlük", "Image framing, preview, and resolution", context)
+            ) {
             Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                 Column(
                     Modifier.padding(12.dp),
@@ -608,11 +611,11 @@ fun SettingsScreen(onNavigateBack: () -> Unit) {
                 }
             }
 
-            Text(
-                LanguageManager.t("Hedef", "Target", context),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
+            }
+            SettingsAccordion(
+                title = LanguageManager.t("Hedef", "Target", context),
+                description = LanguageManager.t("Duvar kâğıdının uygulanacağı ekran", "Screen where the wallpaper is applied", context)
+            ) {
             Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                 Column(
                     Modifier.padding(12.dp),
@@ -657,12 +660,12 @@ fun SettingsScreen(onNavigateBack: () -> Unit) {
             }
 
             HomeLockAlbumSection()
+            }
 
-            Text(
-                LanguageManager.t("Pil ve arka plan", "Battery & background", context),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
+            SettingsAccordion(
+                title = LanguageManager.t("Pil ve arka plan", "Battery & background", context),
+                description = LanguageManager.t("Zamanlayıcı ve arka plan çalışma izinleri", "Background permissions for timers and monitoring", context)
+            ) {
             Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                 Column(
                     Modifier.padding(12.dp),
@@ -753,15 +756,15 @@ fun SettingsScreen(onNavigateBack: () -> Unit) {
                 }
             }
 
+            }
             val makayApps = remember {
                 com.makay.wallpaper.util.MakayEcosystemHelper.installedApps(context)
             }
             if (makayApps.isNotEmpty()) {
-                Text(
-                    LanguageManager.t("Makay uygulamaları", "Makay apps", context),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
+                SettingsAccordion(
+                    title = LanguageManager.t("Makay uygulamaları", "Makay apps", context),
+                    description = LanguageManager.t("Cihazda yüklü diğer Makay uygulamaları", "Other Makay apps installed on this device", context)
+                ) {
                 Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                     Column(
                         Modifier.padding(12.dp),
@@ -793,9 +796,14 @@ fun SettingsScreen(onNavigateBack: () -> Unit) {
                         }
                     }
                 }
+                }
             }
 
-            AdvancedFeaturesSection()
+            SettingsAccordion(
+                title = LanguageManager.t("Gelişmiş özellikler ve güncellemeler", "Advanced features and updates", context),
+                description = LanguageManager.t("Efektler, yedekleme ve uygulama güncellemeleri", "Effects, backup, and app updates", context)
+            ) {
+                AdvancedFeaturesSection()
 
             TvActionButton(
                 onClick = { updateVm?.checkManual() },
@@ -838,13 +846,11 @@ fun SettingsScreen(onNavigateBack: () -> Unit) {
                 )
             }
 
-            Text(
-                text = "ℹ️ " + LanguageManager.t("Hakkında", "About", context),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 8.dp)
-            )
-
+            }
+            SettingsAccordion(
+                title = LanguageManager.t("Hakkında", "About", context),
+                description = LanguageManager.t("Sürüm ve geliştirici bilgileri", "Version and developer information", context)
+            ) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
@@ -899,7 +905,59 @@ fun SettingsScreen(onNavigateBack: () -> Unit) {
                 }
             }
 
+            }
             Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun SettingsAccordion(
+    title: String,
+    description: String,
+    initiallyExpanded: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    var expanded by remember(title) { mutableStateOf(initiallyExpanded) }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f)
+        )
+    ) {
+        Column {
+            TvFocusRow(
+                onClick = { expanded = !expanded },
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    if (expanded) "⌃" else "⌄",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    content = content
+                )
+            }
         }
     }
 }
