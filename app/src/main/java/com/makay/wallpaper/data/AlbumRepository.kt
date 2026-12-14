@@ -284,6 +284,57 @@ class AlbumRepository private constructor(context: Context) {
         )
     }
 
+    /**
+     * Kırpma + döndürme gibi düzenlemeler temizleme. [WallpaperImage.uri] değişmez;
+     * yalnızca verilen albümdeki kayıt güncellenir (aynı görsel başka albümlerde kendi
+     * kırpma yolunu korur).
+     * Seçici (pick) URI'leri geri yazılamaz: content:// / seçici yolları yalnızca
+     * DocumentFile değiştirilebilirse uygulanır, aksi hâlde içerik bozulmasın diye atlanır.
+     */
+    fun updateImageDetails(
+        albumId: String,
+        uri: String,
+        rotationDegrees: Int? = null,
+        crop: FloatArray? = null
+    ): Boolean {
+        val album = getById(albumId) ?: return false
+        if (!isWritableImagePath(uri)) return false
+        val safeRotation = rotationDegrees?.let { ((it % 360) + 360) % 360 }
+        val safeCrop = crop?.takeIf { it.size >= 4 }?.let {
+            val l = it[0].coerceIn(0f, 1f)
+            val t = it[1].coerceIn(0f, 1f)
+            val r = it[2].coerceIn(0f, 1f)
+            val b = it[3].coerceIn(0f, 1f)
+            floatArrayOf(l, t, r.coerceAtLeast(l + 0.01f), b.coerceAtLeast(t + 0.01f))
+        }
+        val updated = album.copy(
+            images = album.images.map { image ->
+                if (image.uri != uri) image else image.copy(
+                    rotationDegrees = safeRotation ?: image.rotationDegrees,
+                    cropLeft = safeCrop?.get(0) ?: image.cropLeft,
+                    cropTop = safeCrop?.get(1) ?: image.cropTop,
+                    cropRight = safeCrop?.get(2) ?: image.cropRight,
+                    cropBottom = safeCrop?.get(3) ?: image.cropBottom
+                )
+            }
+        )
+        update(updated)
+        return true
+    }
+
+    /** Kayıt geri yazılabilir bir yol mu? (file:// her zaman; content:// izinliyse) */
+    fun isWritableImagePath(uri: String): Boolean {
+        val parsed = runCatching { Uri.parse(uri) }.getOrNull() ?: return false
+        return when (parsed.scheme?.lowercase()) {
+            "file" -> !parsed.path.isNullOrBlank()
+            "content" -> runCatching {
+                androidx.documentfile.provider.DocumentFile.fromSingleUri(appContext, parsed)
+                    ?.canWrite() == true
+            }.getOrDefault(false)
+            else -> false
+        }
+    }
+
     fun setWatchFolder(albumId: String, watch: Boolean, folderPath: String? = null) {
         val album = getById(albumId) ?: return
         update(

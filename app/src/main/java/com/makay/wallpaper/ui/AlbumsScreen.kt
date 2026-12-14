@@ -46,7 +46,10 @@ import com.makay.wallpaper.util.LanguageManager
 fun AlbumsScreen(
     onNavigateBack: () -> Unit,
     onOpenAlbum: (String) -> Unit,
-    onNeedPermission: () -> Unit
+    onNeedPermission: () -> Unit,
+    /** Ana ekrandaki telefon ekranından açıldı: seçim aktif albüm olarak uygulanır. */
+    selectingForHome: Boolean = false,
+    onAlbumSelectedForHome: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val repo = remember { AlbumRepository.getInstance(context) }
@@ -65,13 +68,28 @@ fun AlbumsScreen(
         onNeedPermission = onNeedPermission,
         onBusy = { busyMessage = it }
     )
+    /** Seçim akışı: hangi kaynak? (Wallpaper Changer onay adımı) */
+    var askSource by remember { mutableStateOf(false) }
+
+    fun newAlbumName(): String {
+        val fmt = java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.getDefault())
+        return LanguageManager.t(
+            "Albüm ${fmt.format(java.util.Date())}",
+            "Album ${fmt.format(java.util.Date())}",
+            context
+        )
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Text(
-                        LanguageManager.t("Albümler", "Albums", context),
+                        if (selectingForHome) {
+                            LanguageManager.t("Albüm seç", "Choose album", context)
+                        } else {
+                            LanguageManager.t("Albümler", "Albums", context)
+                        },
                         fontWeight = FontWeight.Bold
                     )
                 },
@@ -117,6 +135,25 @@ fun AlbumsScreen(
                             LanguageManager.t("Boş albüm oluştur", "Create empty album", context)
                         )
                     }
+                    if (selectingForHome) {
+                        TvActionButton(
+                            onClick = { askSource = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                                .padding(top = 8.dp),
+                            idle = MaterialTheme.colorScheme.primary
+                        ) {
+                            TvButtonLabel(
+                                LanguageManager.t(
+                                    "Hangi fotoğraflar? — yeni albüm ekle",
+                                    "Which photos? — add new album",
+                                    context
+                                ),
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
             }
 
@@ -137,8 +174,26 @@ fun AlbumsScreen(
 
             items(albums, key = { it.id }) { album ->
                 val isActive = album.id == activeId
+                // Albüm seçimi = ana ekranda o albümün aktif fotoğrafını uygula
+                // (Wallpaper Changer: seçim uygulama içinde, cihaz ekranında görünür).
+                val applySelection = {
+                    if (album.images.isEmpty()) {
+                        Toast.makeText(
+                            context,
+                            LanguageManager.t(
+                                "Bu albümde görsel yok — önce görsel ekleyin.",
+                                "This album has no images — add images first.",
+                                context
+                            ),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        WallpaperController.setAlbum(context, album.id)
+                        if (selectingForHome) onAlbumSelectedForHome(album.id)
+                    }
+                }
                 Card(
-                    onClick = { onOpenAlbum(album.id) },
+                    onClick = applySelection,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
                 ) {
@@ -266,6 +321,49 @@ fun AlbumsScreen(
                 }
             }
         }
+    }
+
+    if (askSource) {
+        AlertDialog(
+            onDismissRequest = { askSource = false },
+            title = {
+                Text(LanguageManager.t("Hangi fotoğraflar?", "Which photos?", context))
+            },
+            text = {
+                Text(
+                    LanguageManager.t(
+                        "Yeni albüm oluşturulur, seçtiğiniz fotoğraflar telefon ekranına " +
+                            "anında uygulanır.",
+                        "A new album is created and the photos you pick are applied to the " +
+                            "phone screen instantly.",
+                        context
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    askSource = false
+                    val album = repo.create(newAlbumName())
+                    launchImages(album.id)
+                }) {
+                    Text(LanguageManager.t("Galeriden seç", "From gallery", context))
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        askSource = false
+                        val album = repo.create(newAlbumName())
+                        launchFolder(album.id)
+                    }) {
+                        Text(LanguageManager.t("Klasör seç", "Pick folder", context))
+                    }
+                    TextButton(onClick = { askSource = false }) {
+                        Text(LanguageManager.t("İptal", "Cancel", context))
+                    }
+                }
+            }
+        )
     }
 
     pickSourceForId?.let { albumId ->

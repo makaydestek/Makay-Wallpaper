@@ -226,6 +226,27 @@ class WallpaperSettingsRepository private constructor(context: Context) {
         _behavior.value = settings
     }
 
+    // --- Görsel özellikleri (Wallpaper Changer: telefon ekranı alt araç çubuğu) ---
+    // Kırpma / döndürme albüm kaydında ([WallpaperImage]) tutulur; burada yalnızca
+    // ekran önizlemelerinde güvenle uygulanabilen cihaz yerel ayarları saklanır.
+
+    /** Görsel bazlı aydınlık / karartma (-0.5…0.5). */
+    fun imageBrightness(key: String): Float =
+        prefs.getFloat(KEY_IMAGE_BRIGHTNESS_PREFIX + key, 0f)
+
+    fun setImageBrightness(key: String, value: Float) {
+        val v = value.coerceIn(-0.5f, 0.5f)
+        prefs.edit().putFloat(KEY_IMAGE_BRIGHTNESS_PREFIX + key, v).apply()
+    }
+
+    /** Görsel bazlı bulanıklık (0…25, 0 = efekt yok). */
+    fun imageBlur(key: String): Float = prefs.getFloat(KEY_IMAGE_BLUR_PREFIX + key, 0f)
+
+    fun setImageBlur(key: String, value: Float) {
+        val v = value.coerceIn(0f, 25f)
+        prefs.edit().putFloat(KEY_IMAGE_BLUR_PREFIX + key, v).apply()
+    }
+
     fun setDayPart(settings: DayPartAlbums) {
         prefs.edit().putString(KEY_DAY_PART, gson.toJson(settings)).apply()
         _dayPart.value = settings
@@ -442,6 +463,8 @@ class WallpaperSettingsRepository private constructor(context: Context) {
         private const val KEY_DAY_PART = "day_part"
         private const val KEY_QUIET_HOURS = "quiet_hours"
         private const val KEY_LAST_CHANGE = "last_change_at"
+        private const val KEY_IMAGE_BRIGHTNESS_PREFIX = "image_brightness:"
+        private const val KEY_IMAGE_BLUR_PREFIX = "image_blur:"
 
         @Volatile
         private var instance: WallpaperSettingsRepository? = null

@@ -61,7 +61,8 @@ import kotlinx.coroutines.withContext
 fun AlbumDetailScreen(
     albumId: String,
     onNavigateBack: () -> Unit,
-    onOpenCrop: (albumId: String, uri: String) -> Unit
+    onOpenCrop: (albumId: String, uri: String) -> Unit,
+    onOpenImageDetails: (uri: String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val repo = remember { AlbumRepository.getInstance(context) }
@@ -386,10 +387,19 @@ fun AlbumDetailScreen(
                                     .clickable { onOpenCrop(album.id, image.uri) },
                                 contentScale = ContentScale.Crop
                             )
+                            // Bilgiler: albümdeki fotoğrafın detay sayfası
                             Text(
-                                LanguageManager.t("Gösterim: ${image.shownCount}", "Shown: ${image.shownCount}", context),
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                style = MaterialTheme.typography.labelSmall
+                                LanguageManager.t(
+                                    "Gösterim: ${image.shownCount}  ⓘ",
+                                    "Shown: ${image.shownCount}  ⓘ",
+                                    context
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onOpenImageDetails(image.uri) }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
                             )
                             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { repo.toggleFavorite(album.id, image.uri) }, modifier = Modifier.weight(1f)) {

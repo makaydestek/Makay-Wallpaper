@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,18 +30,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.makay.wallpaper.core.WallpaperController
 import com.makay.wallpaper.data.AlbumRepository
 import com.makay.wallpaper.data.WallpaperSettingsRepository
 import com.makay.wallpaper.domain.model.IntervalUnit
 import com.makay.wallpaper.util.LanguageManager
-import com.makay.wallpaper.util.PermissionHelper
 import com.makay.wallpaper.util.rememberMediaPermissionState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -55,11 +50,14 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
-    onNavigateAlbums: () -> Unit,
+    /** Telefon ekranından (veya menüden) albüm seçimi — seçim aktif albüm olarak uygulanır */
+    onPickAlbum: () -> Unit,
     onNavigateTimer: () -> Unit,
     onNavigateSchedules: () -> Unit,
     onNavigateSettings: () -> Unit,
-    onNavigatePermissions: () -> Unit
+    onNavigatePermissions: () -> Unit,
+    /** Telefon ekranındaki fotoğrafa tıklanınca «Fotoğraf bilgileri» */
+    onOpenImageDetails: (albumId: String, uri: String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val settings = remember { WallpaperSettingsRepository.getInstance(context) }
@@ -68,7 +66,6 @@ fun HomeScreen(
     val timer by settings.timer.collectAsState()
     val showTimerOnHome by settings.showTimerOnHome.collectAsState()
     val activeAlbumId by settings.activeAlbumId.collectAsState()
-    val activeIndex by settings.activeIndex.collectAsState()
     val lockAlbumId by settings.lockAlbumId.collectAsState()
     val lastChangeAt by settings.lastChangeAt.collectAsState()
     val albumList by albums.albums.collectAsState()
@@ -98,9 +95,6 @@ fun HomeScreen(
         }
     }
 
-    val current = remember(activeAlbumId, activeIndex, albumList) {
-        WallpaperController.currentImage(context)
-    }
     val album = albumList.find { it.id == activeAlbumId }
     val lockAlbum = albumList.find { it.id == lockAlbumId }
     var etaMs by remember { mutableLongStateOf(WallpaperController.nextChangeEtaMillis(context) ?: -1L) }
@@ -145,12 +139,6 @@ fun HomeScreen(
                 }
             }
 
-            // Wallpaper Changer Pro tarzı: tek adımda seç + uygula
-            QuickWallpaperSourceButtons(
-                onNeedPermission = onNavigatePermissions,
-                prominent = true
-            )
-
             if (landscapePaused) {
                 Text(
                     LanguageManager.t(
@@ -163,49 +151,37 @@ fun HomeScreen(
                 )
             }
 
+            // Telefon ekranı: seçilen albümün aktif fotoğrafı, cihaz ekranında görüneceği
+            // şekliyle (kırpma + efektler). Tıkla → Fotoğraf bilgileri.
+            WallpaperPhoneSection(
+                onOpenDetails = onOpenImageDetails,
+                onPickAlbum = onPickAlbum
+            )
+
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        album?.name ?: LanguageManager.t("Albüm seçilmedi", "No album selected", context),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clickable(onClick = onNavigateAlbums)
-                    )
-                    if (current != null && album != null) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            LanguageManager.t(
-                                "Görsel ${activeIndex + 1} / ${album.images.size}",
-                                "Image ${activeIndex + 1} / ${album.images.size}",
-                                context
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            LanguageManager.t("Kontroller", "Controls", context),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
                         )
-                        AsyncImage(
-                            model = current.uri,
-                            contentDescription = LanguageManager.t(
-                                "Albümlere git",
-                                "Open albums",
-                                context
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(16f / 10f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable(onClick = onNavigateAlbums),
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
                         Text(
-                            LanguageManager.t(
-                                "Önizleme yok — yukarıdan görsel veya klasör seçin",
-                                "No preview — pick images or a folder above",
+                            album?.name ?: LanguageManager.t(
+                                "Albüm seçilmedi",
+                                "No album selected",
                                 context
                             ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable(onClick = onPickAlbum)
                         )
                     }
 
@@ -265,16 +241,18 @@ fun HomeScreen(
                 }
             }
 
-            NavButton(LanguageManager.t("Albümler", "Albums", context), onNavigateAlbums)
+            NavButton(DetailsStrings.changeAlbum(context), onPickAlbum)
             if (showTimerOnHome) {
                 NavButton(LanguageManager.t("Zamanlayıcı", "Timer", context), onNavigateTimer)
             }
             NavButton(LanguageManager.t("Programlar", "Schedules", context), onNavigateSchedules)
             NavButton(LanguageManager.t("Ayarlar", "Settings", context), onNavigateSettings)
 
-            if (!PermissionHelper.hasMediaPermission(context)) {
-                // CTA above
-            }
+            // Hızlı başlat: yeni görsel/klasör → albüm oluşur ve telefon ekranına uygulanır
+            QuickWallpaperSourceButtons(
+                onNeedPermission = onNavigatePermissions,
+                prominent = true
+            )
         }
     }
 }

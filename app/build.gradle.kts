@@ -6,6 +6,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val skipDeliveryApk: Boolean = (findProperty("makaySkipDeliveryApk") as String?)
+    ?.toBoolean() == true
+
 // Tek surum kaynagi: proje kokundeki VERSION.txt (ornek: 1.0.43)
 val appVersionName: String = rootProject.file("VERSION.txt").readText().trim().ifEmpty { "1.0.0" }
 val appVersionCode: Int = run {
@@ -245,11 +248,14 @@ tasks.register("publishDebugApk") {
 }
 
 afterEvaluate {
-    tasks.named("assembleRelease").configure {
-        finalizedBy("publishReleaseApk")
-    }
-    tasks.named("assembleDebug").configure {
-        finalizedBy("publishDebugApk")
+    // -PmakaySkipDeliveryApk=true: yalniz derleme dogrulamasi; APK/ klasorune yazmaz
+    if (!skipDeliveryApk) {
+        tasks.named("assembleRelease").configure {
+            finalizedBy("publishReleaseApk")
+        }
+        tasks.named("assembleDebug").configure {
+            finalizedBy("publishDebugApk")
+        }
     }
 }
 

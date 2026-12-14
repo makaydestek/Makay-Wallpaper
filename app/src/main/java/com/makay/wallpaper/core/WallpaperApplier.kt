@@ -17,6 +17,7 @@ import android.view.WindowManager
 import com.makay.wallpaper.data.WallpaperSettingsRepository
 import com.makay.wallpaper.domain.model.DisplayFitSettings
 import com.makay.wallpaper.domain.model.FitMode
+import com.makay.wallpaper.domain.model.ImageEffects
 import com.makay.wallpaper.domain.model.ResolutionSource
 import com.makay.wallpaper.domain.model.WallpaperImage
 import com.makay.wallpaper.domain.model.WallpaperTarget
@@ -77,7 +78,9 @@ object WallpaperApplier {
         crop: RectF,
         fit: DisplayFitSettings = WallpaperSettingsRepository.getInstance(context).displayFit.value,
         rotationDegrees: Int = 0,
-        targetSize: Pair<Int, Int>? = null
+        targetSize: Pair<Int, Int>? = null,
+        /** Önizleme: kayıtlı global efektlerin yerine geçer (varsayılan = kayıtlı efektler). */
+        effectsOverride: ImageEffects? = null
     ): Bitmap? {
         val effective = fit.copy(autoRotateDimsForLandscape = false)
         var cropped = decodeCropped(context, uri, crop, effective, targetSize) ?: return null
@@ -96,7 +99,8 @@ object WallpaperApplier {
             effective.letterboxColor
         )
         if (scaled !== cropped && !cropped.isRecycled) cropped.recycle()
-        val effects = WallpaperSettingsRepository.getInstance(context).effects.value
+        val effects = effectsOverride
+            ?: WallpaperSettingsRepository.getInstance(context).effects.value
         val withFx = ImageEffectsProcessor.apply(scaled, effects)
         if (withFx !== scaled && !scaled.isRecycled) scaled.recycle()
         return withFx

@@ -286,6 +286,22 @@ object WallpaperController {
         return applyCurrent(context)
     }
 
+    /**
+     * «Telefon ekranında» seçili fotoğrafı öne al. Ana ekrandan albüm seçildiğinde ve
+     * albüm içinden bir fotoğrafa tıklandığında kullanılır (Wallpaper Changer mantığı:
+     * uygulama içi ekran = cihaz ekranı). Sıra 0 ise yalnızca albüm aktif edilir.
+     */
+    fun setPhoto(context: Context, albumId: String, index: Int, apply: Boolean = true): Boolean {
+        val albums = AlbumRepository.getInstance(context)
+        val album = albums.getById(albumId) ?: return false
+        val settings = WallpaperSettingsRepository.getInstance(context)
+        val safeIndex = index.coerceIn(0, album.images.lastIndex.coerceAtLeast(0))
+        settings.setActiveAlbumId(albumId)
+        settings.setActiveIndex(safeIndex)
+        if (!apply || album.images.isEmpty()) return false
+        return applyCurrent(context)
+    }
+
     fun setLockAlbum(context: Context, albumId: String?): Boolean {
         WallpaperSettingsRepository.getInstance(context).setLockAlbumId(albumId)
         return applyCurrent(context)

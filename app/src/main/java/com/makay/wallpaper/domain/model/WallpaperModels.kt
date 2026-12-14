@@ -20,6 +20,14 @@ data class WallpaperImage(
             cropRight.coerceIn(0f, 1f).coerceAtLeast(cropLeft + 0.01f),
             cropBottom.coerceIn(0f, 1f).coerceAtLeast(cropTop + 0.01f)
         )
+
+    /**
+     * Fotoğraf kimliği: görselin kendisi + uygulanan düzenlemeler.
+     * Aynı fotoğraf başka bir albümde farklı kırpma/döndürme ile bulunabilir;
+     * araç işlemleri (döndür / kırp) yalnızca bu anahtara dokunmalı, [uri] hiç değişmemeli
+     * (seçici URI'leri geri yazılamaz).
+     */
+    val detailsKey: String get() = "$uri|$cropLeft,$cropTop,$cropRight,$cropBottom|$rotationDegrees"
 }
 
 data class Album(
