@@ -53,6 +53,7 @@ import com.makay.wallpaper.util.LanguageManager
 fun AlbumsScreen(
     header: @Composable () -> Unit,
     onOpenAlbum: (String) -> Unit,
+    onOpenPhoto: (String, String) -> Unit,
     onNeedPermission: () -> Unit,
     onSelected: () -> Unit
 ) {
@@ -100,8 +101,9 @@ fun AlbumsScreen(
             }
             items(albums, key = { it.id }) { album ->
                 val active = activeId == album.id
-                val cover = album.images.getOrNull(if (active) activeIndex else 0)
-                    ?: album.images.firstOrNull()
+                val cover = album.images.takeIf { it.isNotEmpty() }?.let {
+                    it[if (active) activeIndex.coerceIn(0, it.lastIndex) else 0]
+                }
                 var menu by remember { mutableStateOf(false) }
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -116,7 +118,9 @@ fun AlbumsScreen(
                             contentDescription = album.name,
                             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                             modifier = Modifier.fillMaxWidth().aspectRatio(2.1f)
-                                .clickable { onOpenAlbum(album.id) }
+                                .clickable {
+                                    if (active) onOpenPhoto(album.id, cover.uri) else onOpenAlbum(album.id)
+                                }
                         )
                     }
                     Row(Modifier.fillMaxWidth().padding(start = 12.dp),

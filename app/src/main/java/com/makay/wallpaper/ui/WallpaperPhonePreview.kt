@@ -75,6 +75,7 @@ fun WallpaperPhoneSection(
     modifier: Modifier = Modifier,
     maxHeight: Dp = 264.dp,
     onOpenDetails: (albumId: String, uri: String) -> Unit,
+    onOpenAlbum: (String) -> Unit,
     onPickAlbum: () -> Unit
 ) {
     val context = LocalContext.current
@@ -89,76 +90,56 @@ fun WallpaperPhoneSection(
         images.getOrNull(activeIndex.coerceIn(0, (images.size - 1).coerceAtLeast(0)))
     }
 
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        val aspect = WallpaperPreview.screenAspect(context).coerceIn(0.4f, 0.62f)
-        // Eski yerleşim: telefon önizlemesi ve albüm bilgisi yan yana.
-        val phoneWidth = minOf(maxHeight * aspect, maxWidth * 0.38f)
-
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            PhoneMockup(
-                width = phoneWidth,
-                aspect = aspect,
-                onTapWallpaper = {
-                    if (album != null && image != null) onOpenDetails(album.id, image.uri)
-                }
-            ) {
-                if (album != null && image != null) {
-                    androidx.compose.runtime.key(image.uri) { PhoneWallpaperImage(image = image) }
-                    PhoneStatusBarOverlay()
-                } else {
-                    EmptyPhoneScreen(onCreate = onPickAlbum)
-                }
+    Card(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(12.dp)) {
+            val aspect = WallpaperPreview.screenAspect(context).coerceIn(0.4f, 0.62f)
+            val phoneWidth = minOf(maxHeight * aspect, maxWidth * 0.38f)
+            val openPhoto = {
+                if (album != null && image != null) onOpenDetails(album.id, image.uri)
+                else onPickAlbum()
             }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    LanguageManager.t("Telefon ekranı", "Phone screen", context),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                if (album != null && image != null) {
-                    PhoneDetailsSummary(
-                        album = album,
-                        image = image,
-                        index = activeIndex.coerceIn(0, album.images.lastIndex),
-                        onOpenDetails = { onOpenDetails(album.id, image.uri) }
-                    )
-                } else {
-                    Text(
-                        LanguageManager.t(
-                            "Albüm seçin — ana ekranda aktif olan fotoğraf burada görünür.",
-                            "Choose an album — the photo active on your phone shows here.",
-                            context
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                TvActionButton(
-                    onClick = onPickAlbum,
-                    modifier = Modifier.fillMaxWidth().height(44.dp),
-                    idle = MaterialTheme.colorScheme.primaryContainer,
-                    idleContent = MaterialTheme.colorScheme.onPrimaryContainer
+                PhoneMockup(
+                    width = phoneWidth,
+                    aspect = aspect,
+                    onTapWallpaper = openPhoto
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-
-                        Text(
-                            if (album != null) LanguageManager.t("Albümler", "Albums", context)
-                            else LanguageManager.t("Albüm seç", "Pick album", context),
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    if (image != null) {
+                        androidx.compose.runtime.key(image.uri) { PhoneWallpaperImage(image) }
+                        PhoneStatusBarOverlay()
+                    } else {
+                        EmptyPhoneScreen(onCreate = onPickAlbum)
+                    }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (album != null && image != null) {
+                        Column(Modifier.fillMaxWidth().clickable { onOpenAlbum(album.id) }) {
+                            Text(LanguageManager.t("Aktif albüm", "Active album", context),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${album.name} ›", style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                        val number = activeIndex.coerceIn(0, album.images.lastIndex) + 1
+                        Text(LanguageManager.t("Görsel $number / ${album.images.size}",
+                            "Image $number / ${album.images.size}", context),
+                            style = MaterialTheme.typography.bodyMedium)
+                        Text(LanguageManager.t("Gösterim: ${image.shownCount}", "Shown: ${image.shownCount}", context),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(DetailsStrings.title(context),
+                            modifier = Modifier.fillMaxWidth().clickable(onClick = openPhoto).padding(vertical = 12.dp),
+                            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    } else {
+                        Text(LanguageManager.t("Aktif fotoğraf yok", "No active photo", context),
+                            style = MaterialTheme.typography.titleMedium)
+                    }
+                    androidx.compose.material3.FilledTonalButton(onClick = onPickAlbum, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (image == null) LanguageManager.t("Albüm seç", "Pick album", context)
+                            else DetailsStrings.changeAlbum(context), textAlign = TextAlign.Center)
                     }
                 }
             }
@@ -328,53 +309,3 @@ private fun PhoneStatusBarOverlay() {
     }
 }
 
-/** Ekranın yanındaki özet: albüm, adet, gösterim, eklenme ve bilgiler bağlantısı. */
-@Composable
-private fun PhoneDetailsSummary(
-    album: Album,
-    image: WallpaperImage,
-    index: Int,
-    onOpenDetails: () -> Unit
-) {
-    val context = LocalContext.current
-    Card(
-        onClick = onOpenDetails,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp)
-    ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                album.name,
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                LanguageManager.t(
-                    "Görsel ${index + 1} / ${album.images.size}",
-                    "Image ${index + 1} / ${album.images.size}",
-                    context
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                LanguageManager.t(
-                    "Gösterim: ${image.shownCount}",
-                    "Shown: ${image.shownCount}",
-                    context
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                LanguageManager.t("Bilgiler →", "Details →", context),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-    }
-}

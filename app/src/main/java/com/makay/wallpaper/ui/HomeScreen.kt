@@ -52,6 +52,7 @@ import java.util.Locale
 fun HomeScreen(
     /** Telefon ekranından (veya menüden) albüm seçimi — seçim aktif albüm olarak uygulanır */
     onPickAlbum: () -> Unit,
+    onOpenAlbum: (String) -> Unit,
     onNavigateTimer: () -> Unit,
     onNavigateSchedules: () -> Unit,
     header: @Composable () -> Unit,
@@ -138,6 +139,7 @@ fun HomeScreen(
             // şekliyle (kırpma + efektler). Tıkla → Fotoğraf bilgileri.
             WallpaperPhoneSection(
                 onOpenDetails = onOpenImageDetails,
+                onOpenAlbum = onOpenAlbum,
                 onPickAlbum = onPickAlbum
             )
 

@@ -18,14 +18,13 @@ import com.makay.wallpaper.util.PlatformManager
 sealed class AppScreen {
     data object Home : AppScreen()
     data object Albums : AppScreen()
-    data class AlbumDetail(val id: String) : AppScreen()
+    data class AlbumDetail(val id: String, val returnTo: AppScreen = Albums) : AppScreen()
     data class Crop(val photo: ImageDetails) : AppScreen()
     /** Telefon ekranındaki fotoğrafa tıklanınca: «Fotoğraf bilgileri» */
     data class ImageDetails(
         val albumId: String,
         val uri: String,
-        /** Bilgi ekranından dönünce nereye? (ana ekrandaki telefon ekranı) */
-        val fromHome: Boolean = false
+        val returnTo: AppScreen
     ) : AppScreen()
     data object Timer : AppScreen()
     data object Schedules : AppScreen()
@@ -71,10 +70,10 @@ fun MainAppContent() {
 
     BackHandler(enabled = currentScreen !is AppScreen.Home) {
         currentScreen = when (val s = currentScreen) {
-            is AppScreen.AlbumDetail -> AppScreen.Albums
+            is AppScreen.AlbumDetail -> s.returnTo
             is AppScreen.Crop -> s.photo
             // Fotoğraf bilgileri: nereden açıldıysa oraya dön
-            is AppScreen.ImageDetails -> if (s.fromHome) AppScreen.Home else AppScreen.AlbumDetail(s.albumId)
+            is AppScreen.ImageDetails -> s.returnTo
             AppScreen.Permissions -> permissionsReturn
             AppScreen.Albums, AppScreen.Timer, AppScreen.Schedules, AppScreen.Settings -> AppScreen.Home
             else -> AppScreen.Home
@@ -96,13 +95,15 @@ fun MainAppContent() {
             },
             // Telefon ekranı: seçim yapılınca aktif albüm uygulanır → ekrandaki fotoğraf gelir
             onPickAlbum = { currentScreen = AppScreen.Albums },
+            onOpenAlbum = { currentScreen = AppScreen.AlbumDetail(it, AppScreen.Home) },
             onOpenImageDetails = { albumId, uri ->
-                currentScreen = AppScreen.ImageDetails(albumId, uri, fromHome = true)
+                currentScreen = AppScreen.ImageDetails(albumId, uri, AppScreen.Home)
             }
         )
         AppScreen.Albums -> pages.SaveableStateProvider("albums") {
             AlbumsScreen(
                 onSelected = { currentScreen = AppScreen.Home },
+                onOpenPhoto = { id, uri -> currentScreen = AppScreen.ImageDetails(id, uri, AppScreen.Albums) },
                 header = header,
                 onOpenAlbum = { id -> currentScreen = AppScreen.AlbumDetail(id) },
                 onNeedPermission = {
@@ -114,8 +115,8 @@ fun MainAppContent() {
         is AppScreen.AlbumDetail -> pages.SaveableStateProvider("grid:${screen.id}") {
             AlbumDetailScreen(
                 albumId = screen.id,
-                onNavigateBack = { currentScreen = AppScreen.Albums },
-                onOpenImageDetails = { uri -> currentScreen = AppScreen.ImageDetails(screen.id, uri) }
+                onNavigateBack = { currentScreen = screen.returnTo },
+                onOpenImageDetails = { uri -> currentScreen = AppScreen.ImageDetails(screen.id, uri, screen) }
             )
         }
         is AppScreen.Crop -> CropScreen(
@@ -127,11 +128,7 @@ fun MainAppContent() {
             albumId = screen.albumId,
             imageUri = screen.uri,
             onNavigateBack = {
-                currentScreen = if (screen.fromHome) {
-                    AppScreen.Home
-                } else {
-                    AppScreen.AlbumDetail(screen.albumId)
-                }
+                currentScreen = screen.returnTo
             },
             onOpenCrop = { _, _ -> currentScreen = AppScreen.Crop(screen) },
             onOpenAlbum = { albumId -> currentScreen = AppScreen.AlbumDetail(albumId) }
