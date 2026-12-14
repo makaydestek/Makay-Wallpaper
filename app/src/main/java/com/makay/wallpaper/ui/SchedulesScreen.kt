@@ -82,30 +82,6 @@ fun SchedulesScreen(onNavigateBack: () -> Unit) {
                 .padding(padding)
                 .padding(16.dp)
         ) {
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        LanguageManager.t("Ne işe yarar?", "What is this for?", context),
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        LanguageManager.t(
-                            "Belirli saatlerde duvar kağıdını değiştirir veya başka bir albüme geçer. " +
-                                "Örn. sabah iş albümü, akşam ev albümü. Zamanlayıcıdan farkı: " +
-                                "sürekli aralık değil, taktığınız saatlerde çalışır.",
-                            "Changes wallpaper or switches albums at set times. " +
-                                "E.g. work album in the morning, home at night. Unlike the timer, " +
-                                "it runs at clock times you choose — not on a repeating interval.",
-                            context
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
 
             TvActionButton(
                 onClick = { showAdd = true },
@@ -299,8 +275,6 @@ private fun AddScheduleDialog(
     var minute by remember { mutableIntStateOf(0) }
     var type by remember { mutableStateOf(ScheduleType.WALLPAPER) }
     var albumId by remember { mutableStateOf(albumIds.firstOrNull()?.first) }
-    var hourText by remember { mutableStateOf("8") }
-    var minuteText by remember { mutableStateOf("0") }
     var selectedDays by remember { mutableStateOf(setOf<Int>()) }
     var useDayOfYear by remember { mutableStateOf(false) }
     var dayOfYearText by remember { mutableStateOf("") }
@@ -325,27 +299,16 @@ private fun AddScheduleDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
-                    value = hourText,
-                    onValueChange = {
-                        hourText = it.filter { c -> c.isDigit() }.take(2)
-                        hour = hourText.toIntOrNull()?.coerceIn(0, 23) ?: hour
-                    },
-                    label = { Text(LanguageManager.t("Saat", "Hour", context)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = minuteText,
-                    onValueChange = {
-                        minuteText = it.filter { c -> c.isDigit() }.take(2)
-                        minute = minuteText.toIntOrNull()?.coerceIn(0, 59) ?: minute
-                    },
-                    label = { Text(LanguageManager.t("Dakika", "Minute", context)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = {
+                    android.app.TimePickerDialog(context, { _, h, m ->
+                        hour = h
+                        minute = m
+                    }, hour, minute, true).show()
+                }) {
+                    Text("%02d:%02d".format(hour, minute), style = MaterialTheme.typography.headlineLarge)
+                }
+                Text(LanguageManager.t("İşlem", "Action", context), fontWeight = FontWeight.Bold)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = type == ScheduleType.WALLPAPER,
                         onClick = { type = ScheduleType.WALLPAPER },
@@ -442,7 +405,7 @@ private fun AddScheduleDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            TextButton(enabled = type != ScheduleType.ALBUM || albumId != null, onClick = {
                 val dayOfYear = if (useDayOfYear) {
                     dayOfYearText.toIntOrNull()?.coerceIn(1, 366) ?: 0
                 } else {
@@ -494,4 +457,38 @@ private fun formatScheduleRepeat(schedule: Schedule, context: android.content.Co
         Calendar.SATURDAY to LanguageManager.t("Cmt", "Sat", context)
     )
     return schedule.daysOfWeek.sorted().joinToString(", ") { labels[it] ?: it.toString() }
+}
+
+@Composable
+fun ScheduleSummary(open: () -> Unit) {
+    val context = LocalContext.current
+    val schedules by remember { ScheduleRepository.getInstance(context) }.schedules.collectAsState()
+    val albums by remember { AlbumRepository.getInstance(context) }.albums.collectAsState()
+    var adding by remember { mutableStateOf(false) }
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            TextButton(onClick = open, modifier = Modifier.weight(1f)) {
+                Text(LanguageManager.t("Programlar (${schedules.size})", "Schedules (${schedules.size})", context))
+            }
+            TextButton(onClick = { adding = true }) {
+                Text(LanguageManager.t("+ Ekle", "+ Add", context))
+            }
+        }
+        schedules.filter { it.enabled }.sortedBy { it.hour * 60 + it.minute }.take(3).forEach { rule ->
+            TextButton(onClick = open, modifier = Modifier.fillMaxWidth()) {
+                Text("%02d:%02d".format(rule.hour, rule.minute), style = MaterialTheme.typography.titleLarge)
+                Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                    Text(if (rule.type == ScheduleType.ALBUM)
+                        albums.find { it.id == rule.targetAlbumId }?.name ?: LanguageManager.t("Albüm yok", "Missing album", context)
+                        else LanguageManager.t("Sonraki fotoğraf", "Next photo", context))
+                    Text(formatScheduleRepeat(rule, context), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+    if (adding) AddScheduleDialog(albums.map { it.id to it.name }, { adding = false }) {
+        ScheduleRepository.getInstance(context).add(it)
+        WallpaperScheduler.scheduleAllAlarms(context)
+        adding = false
+    }
 }

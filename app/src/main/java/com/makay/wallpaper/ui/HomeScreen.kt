@@ -54,7 +54,7 @@ fun HomeScreen(
     onPickAlbum: () -> Unit,
     onNavigateTimer: () -> Unit,
     onNavigateSchedules: () -> Unit,
-    onNavigateSettings: () -> Unit,
+    header: @Composable () -> Unit,
     onNavigatePermissions: () -> Unit,
     /** Telefon ekranındaki fotoğrafa tıklanınca «Fotoğraf bilgileri» */
     onOpenImageDetails: (albumId: String, uri: String) -> Unit = { _, _ -> }
@@ -65,7 +65,6 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val timer by settings.timer.collectAsState()
     val showTimerOnHome by settings.showTimerOnHome.collectAsState()
-    val activeAlbumId by settings.activeAlbumId.collectAsState()
     val lockAlbumId by settings.lockAlbumId.collectAsState()
     val lastChangeAt by settings.lastChangeAt.collectAsState()
     val albumList by albums.albums.collectAsState()
@@ -95,7 +94,6 @@ fun HomeScreen(
         }
     }
 
-    val album = albumList.find { it.id == activeAlbumId }
     val lockAlbum = albumList.find { it.id == lockAlbumId }
     var etaMs by remember { mutableLongStateOf(WallpaperController.nextChangeEtaMillis(context) ?: -1L) }
     LaunchedEffect(timer, lastChangeAt) {
@@ -105,22 +103,7 @@ fun HomeScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        AppBrandLogo(size = 32.dp, corner = 8.dp)
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            LanguageManager.t("Makay Wallpaper", "Makay Wallpaper", context),
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            )
-        }
-    ) { padding ->
+    Scaffold(topBar = header) { padding ->
         Column(
             Modifier
                 .fillMaxSize()
@@ -163,33 +146,6 @@ fun HomeScreen(
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            LanguageManager.t("Kontroller", "Controls", context),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            album?.name ?: LanguageManager.t(
-                                "Albüm seçilmedi",
-                                "No album selected",
-                                context
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.clickable(onClick = onPickAlbum)
-                        )
-                    }
-
-                    // Durum paneli
-                    Text(
-                        LanguageManager.t("Durum", "Status", context),
-                        fontWeight = FontWeight.SemiBold
-                    )
                     Text(
                         buildStatusLines(
                             context = context,
@@ -241,18 +197,12 @@ fun HomeScreen(
                 }
             }
 
-            NavButton(DetailsStrings.changeAlbum(context), onPickAlbum)
             if (showTimerOnHome) {
+                TimerControls(compact = true)
+            } else {
                 NavButton(LanguageManager.t("Zamanlayıcı", "Timer", context), onNavigateTimer)
             }
-            NavButton(LanguageManager.t("Programlar", "Schedules", context), onNavigateSchedules)
-            NavButton(LanguageManager.t("Ayarlar", "Settings", context), onNavigateSettings)
-
-            // Hızlı başlat: yeni görsel/klasör → albüm oluşur ve telefon ekranına uygulanır
-            QuickWallpaperSourceButtons(
-                onNeedPermission = onNavigatePermissions,
-                prominent = true
-            )
+            ScheduleSummary(onNavigateSchedules)
         }
     }
 }

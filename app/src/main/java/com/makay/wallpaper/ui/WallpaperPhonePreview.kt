@@ -73,7 +73,7 @@ import java.util.Locale
 @Composable
 fun WallpaperPhoneSection(
     modifier: Modifier = Modifier,
-    maxHeight: Dp = 400.dp,
+    maxHeight: Dp = 264.dp,
     onOpenDetails: (albumId: String, uri: String) -> Unit,
     onPickAlbum: () -> Unit
 ) {
@@ -92,7 +92,7 @@ fun WallpaperPhoneSection(
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val aspect = WallpaperPreview.screenAspect(context).coerceIn(0.4f, 0.62f)
         // Eski yerleşim: telefon önizlemesi ve albüm bilgisi yan yana.
-        val phoneWidth = minOf(maxHeight * aspect, maxWidth * 0.6f).coerceAtLeast(112.dp)
+        val phoneWidth = minOf(maxHeight * aspect, maxWidth * 0.38f)
 
         Row(
             Modifier.fillMaxWidth(),
@@ -101,12 +101,13 @@ fun WallpaperPhoneSection(
         ) {
             PhoneMockup(
                 width = phoneWidth,
+                aspect = aspect,
                 onTapWallpaper = {
                     if (album != null && image != null) onOpenDetails(album.id, image.uri)
                 }
             ) {
                 if (album != null && image != null) {
-                    PhoneWallpaperImage(image = image)
+                    androidx.compose.runtime.key(image.uri) { PhoneWallpaperImage(image = image) }
                     PhoneStatusBarOverlay()
                 } else {
                     EmptyPhoneScreen(onCreate = onPickAlbum)
@@ -150,9 +151,9 @@ fun WallpaperPhoneSection(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("☰")
+
                         Text(
-                            if (album != null) DetailsStrings.changeAlbum(context)
+                            if (album != null) LanguageManager.t("Albümler", "Albums", context)
                             else LanguageManager.t("Albüm seç", "Pick album", context),
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -168,13 +169,14 @@ fun WallpaperPhoneSection(
 @Composable
 private fun PhoneMockup(
     width: Dp,
+    aspect: Float,
     onTapWallpaper: () -> Unit,
     content: @Composable () -> Unit
 ) {
     Box(
         modifier = Modifier
             .width(width)
-            .aspectRatio(9f / 19.5f)
+            .aspectRatio(aspect)
             .clip(RoundedCornerShape(26.dp))
             .background(Color(0xFF0B0B0D))
             .padding(3.dp)
@@ -368,7 +370,7 @@ private fun PhoneDetailsSummary(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                LanguageManager.t("Fotoğraf bilgileri →", "Photo details →", context),
+                LanguageManager.t("Bilgiler →", "Details →", context),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold

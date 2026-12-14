@@ -63,7 +63,7 @@ import com.makay.wallpaper.util.PlatformManager
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onNavigateBack: () -> Unit) {
+fun SettingsScreen(header: @Composable () -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as Application
     val themeRepository = remember { ThemeRepository.getInstance(context) }
@@ -85,26 +85,7 @@ fun SettingsScreen(onNavigateBack: () -> Unit) {
     } else null
     val updateState = updateVm?.state?.collectAsState()?.value
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        LanguageManager.t("Ayarlar", "Settings", context),
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                navigationIcon = {
-                    TvIconButton(
-                        onClick = onNavigateBack,
-                        modifier = Modifier.tvRequestInitialFocus()
-                    ) {
-                        Text("←", style = MaterialTheme.typography.titleLarge)
-                    }
-                }
-            )
-        }
-    ) { paddingValues ->
+    Scaffold(topBar = header) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -114,9 +95,186 @@ fun SettingsScreen(onNavigateBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             SettingsAccordion(
+                title = LanguageManager.t("Ekrana sığdırma", "Fit to screen", context),
+                description = LanguageManager.t("Görsel kadrajı, önizleme ve çözünürlük", "Image framing, preview, and resolution", context),
+                initiallyExpanded = true
+            ) {
+            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                Column(
+                    Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        LanguageManager.t("Sığdırma modu", "Fit mode", context),
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    FitMode.entries.forEach { mode ->
+                        val selected = displayFit.fitMode == mode
+                        TvFocusRow(onClick = {
+                            settings.setDisplayFit(displayFit.copy(fitMode = mode))
+                        }) {
+                            RadioButton(
+                                selected = selected,
+                                onClick = null,
+                                modifier = Modifier.tvSkipChildFocus()
+                            )
+                            Spacer(Modifier.padding(horizontal = 6.dp))
+                            Column {
+                                Text(
+                                    when (mode) {
+                                        FitMode.FILL -> LanguageManager.t(
+                                            "Doldur (önerilen)",
+                                            "Fill (recommended)",
+                                            context
+                                        )
+                                        FitMode.FIT -> LanguageManager.t(
+                                            "Sığdır",
+                                            "Fit",
+                                            context
+                                        )
+                                        FitMode.STRETCH -> LanguageManager.t(
+                                            "Esnet",
+                                            "Stretch",
+                                            context
+                                        )
+                                    }
+                                )
+                                if (selected) {
+                                    Text(
+                                        when (mode) {
+                                            FitMode.FILL -> LanguageManager.t(
+                                                "Ekranı kaplar; yüz algılanırsa kadrajı yüze kaydırır, kenarlar kırpılabilir",
+                                                "Covers the screen; shifts toward a detected face, and may crop edges",
+                                                context
+                                            )
+                                            FitMode.FIT -> LanguageManager.t(
+                                                "Tüm görsel görünür; kenarlarda şerit olabilir",
+                                                "Whole image visible; bars may appear",
+                                                context
+                                            )
+                                            FitMode.STRETCH -> LanguageManager.t(
+                                                "Görseli zorla ekran boyutuna çeker",
+                                                "Forces image to screen size",
+                                                context
+                                            )
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider()
+                    FitPreviewCard()
+                    FitHowToGuideCard(context)
+
+                    HorizontalDivider()
+                    Text(
+                        LanguageManager.t("Hedef çözünürlük", "Target resolution", context),
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        LanguageManager.t(
+                            "Cihaz: ${deviceSize.first}×${deviceSize.second}",
+                            "Device: ${deviceSize.first}×${deviceSize.second}",
+                            context
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    ResolutionSource.entries.forEach { src ->
+                        TvFocusRow(onClick = {
+                            settings.setDisplayFit(displayFit.copy(resolutionSource = src))
+                        }) {
+                            RadioButton(
+                                selected = displayFit.resolutionSource == src,
+                                onClick = null,
+                                modifier = Modifier.tvSkipChildFocus()
+                            )
+                            Spacer(Modifier.padding(horizontal = 6.dp))
+                            Text(
+                                when (src) {
+                                    ResolutionSource.DEVICE -> LanguageManager.t(
+                                        "Cihaz çözünürlüğü",
+                                        "Device resolution",
+                                        context
+                                    )
+                                    ResolutionSource.CUSTOM -> LanguageManager.t(
+                                        "Özel (Custom)",
+                                        "Custom",
+                                        context
+                                    )
+                                }
+                            )
+                        }
+                    }
+
+                    if (displayFit.resolutionSource == ResolutionSource.CUSTOM) {
+                        CustomResolutionFields(
+                            fit = displayFit,
+                            onChange = { settings.setDisplayFit(it) }
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = displayFit.customWidth == 1220 &&
+                                    displayFit.customHeight == 2712,
+                                onClick = {
+                                    settings.setDisplayFit(
+                                        displayFit.copy(customWidth = 1220, customHeight = 2712)
+                                    )
+                                },
+                                label = { Text("1220×2712") }
+                            )
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    settings.setDisplayFit(
+                                        displayFit.copy(
+                                            customWidth = deviceSize.first,
+                                            customHeight = deviceSize.second
+                                        )
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        LanguageManager.t("Cihazdan al", "From device", context)
+                                    )
+                                }
+                            )
+                        }
+                        Text(
+                            LanguageManager.t(
+                                "Yatay: ${displayFit.customHeight}×${displayFit.customWidth} (otomatik)",
+                                "Landscape: ${displayFit.customHeight}×${displayFit.customWidth} (auto)",
+                                context
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    TriggerRow(
+                        LanguageManager.t(
+                            "Yatay görselde W↔H değiştir",
+                            "Swap W↔H for landscape images",
+                            context
+                        ),
+                        displayFit.autoRotateDimsForLandscape
+                    ) {
+                        settings.setDisplayFit(
+                            displayFit.copy(autoRotateDimsForLandscape = it)
+                        )
+                    }
+                }
+            }
+
+            }
+            SettingsAccordion(
                 title = LanguageManager.t("Görünüm", "Appearance", context),
                 description = LanguageManager.t("Tema ve renk tercihleri", "Theme and color preferences", context),
-                initiallyExpanded = true
+                initiallyExpanded = false
             ) {
 
             Card(
@@ -183,7 +341,7 @@ fun SettingsScreen(onNavigateBack: () -> Unit) {
             SettingsAccordion(
                 title = LanguageManager.t("Cihaz ve dil", "Device and language", context),
                 description = LanguageManager.t("Kullanım profili ve arayüz dili", "Usage profile and interface language", context),
-                initiallyExpanded = true
+                initiallyExpanded = false
             ) {
             Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                 Column(Modifier.padding(16.dp)) {
@@ -436,182 +594,7 @@ fun SettingsScreen(onNavigateBack: () -> Unit) {
             }
 
             }
-            SettingsAccordion(
-                title = LanguageManager.t("Ekrana sığdırma", "Fit to screen", context),
-                description = LanguageManager.t("Görsel kadrajı, önizleme ve çözünürlük", "Image framing, preview, and resolution", context)
-            ) {
-            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                Column(
-                    Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FitHowToGuideCard(context)
-                    Text(
-                        LanguageManager.t("Sığdırma modu", "Fit mode", context),
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    FitMode.entries.forEach { mode ->
-                        val selected = displayFit.fitMode == mode
-                        TvFocusRow(onClick = {
-                            settings.setDisplayFit(displayFit.copy(fitMode = mode))
-                        }) {
-                            RadioButton(
-                                selected = selected,
-                                onClick = null,
-                                modifier = Modifier.tvSkipChildFocus()
-                            )
-                            Spacer(Modifier.padding(horizontal = 6.dp))
-                            Column {
-                                Text(
-                                    when (mode) {
-                                        FitMode.FILL -> LanguageManager.t(
-                                            "Doldur (önerilen)",
-                                            "Fill (recommended)",
-                                            context
-                                        )
-                                        FitMode.FIT -> LanguageManager.t(
-                                            "Sığdır",
-                                            "Fit",
-                                            context
-                                        )
-                                        FitMode.STRETCH -> LanguageManager.t(
-                                            "Esnet",
-                                            "Stretch",
-                                            context
-                                        )
-                                    }
-                                )
-                                if (selected) {
-                                    Text(
-                                        when (mode) {
-                                            FitMode.FILL -> LanguageManager.t(
-                                                "Ekranı kaplar; yüz algılanırsa kadrajı yüze kaydırır, kenarlar kırpılabilir",
-                                                "Covers the screen; shifts toward a detected face, and may crop edges",
-                                                context
-                                            )
-                                            FitMode.FIT -> LanguageManager.t(
-                                                "Tüm görsel görünür; kenarlarda şerit olabilir",
-                                                "Whole image visible; bars may appear",
-                                                context
-                                            )
-                                            FitMode.STRETCH -> LanguageManager.t(
-                                                "Görseli zorla ekran boyutuna çeker",
-                                                "Forces image to screen size",
-                                                context
-                                            )
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
 
-                    HorizontalDivider()
-                    FitPreviewCard()
-
-                    HorizontalDivider()
-                    Text(
-                        LanguageManager.t("Hedef çözünürlük", "Target resolution", context),
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        LanguageManager.t(
-                            "Cihaz: ${deviceSize.first}×${deviceSize.second}",
-                            "Device: ${deviceSize.first}×${deviceSize.second}",
-                            context
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    ResolutionSource.entries.forEach { src ->
-                        TvFocusRow(onClick = {
-                            settings.setDisplayFit(displayFit.copy(resolutionSource = src))
-                        }) {
-                            RadioButton(
-                                selected = displayFit.resolutionSource == src,
-                                onClick = null,
-                                modifier = Modifier.tvSkipChildFocus()
-                            )
-                            Spacer(Modifier.padding(horizontal = 6.dp))
-                            Text(
-                                when (src) {
-                                    ResolutionSource.DEVICE -> LanguageManager.t(
-                                        "Cihaz çözünürlüğü",
-                                        "Device resolution",
-                                        context
-                                    )
-                                    ResolutionSource.CUSTOM -> LanguageManager.t(
-                                        "Özel (Custom)",
-                                        "Custom",
-                                        context
-                                    )
-                                }
-                            )
-                        }
-                    }
-
-                    if (displayFit.resolutionSource == ResolutionSource.CUSTOM) {
-                        CustomResolutionFields(
-                            fit = displayFit,
-                            onChange = { settings.setDisplayFit(it) }
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = displayFit.customWidth == 1220 &&
-                                    displayFit.customHeight == 2712,
-                                onClick = {
-                                    settings.setDisplayFit(
-                                        displayFit.copy(customWidth = 1220, customHeight = 2712)
-                                    )
-                                },
-                                label = { Text("1220×2712") }
-                            )
-                            FilterChip(
-                                selected = false,
-                                onClick = {
-                                    settings.setDisplayFit(
-                                        displayFit.copy(
-                                            customWidth = deviceSize.first,
-                                            customHeight = deviceSize.second
-                                        )
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        LanguageManager.t("Cihazdan al", "From device", context)
-                                    )
-                                }
-                            )
-                        }
-                        Text(
-                            LanguageManager.t(
-                                "Yatay: ${displayFit.customHeight}×${displayFit.customWidth} (otomatik)",
-                                "Landscape: ${displayFit.customHeight}×${displayFit.customWidth} (auto)",
-                                context
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    TriggerRow(
-                        LanguageManager.t(
-                            "Yatay görselde W↔H değiştir",
-                            "Swap W↔H for landscape images",
-                            context
-                        ),
-                        displayFit.autoRotateDimsForLandscape
-                    ) {
-                        settings.setDisplayFit(
-                            displayFit.copy(autoRotateDimsForLandscape = it)
-                        )
-                    }
-                }
-            }
-
-            }
             SettingsAccordion(
                 title = LanguageManager.t("Hedef", "Target", context),
                 description = LanguageManager.t("Duvar kâğıdının uygulanacağı ekran", "Screen where the wallpaper is applied", context)

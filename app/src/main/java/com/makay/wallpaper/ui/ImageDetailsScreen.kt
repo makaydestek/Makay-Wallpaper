@@ -1,6 +1,11 @@
 package com.makay.wallpaper.ui
 
 import android.widget.Toast
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -86,6 +91,7 @@ fun ImageDetailsScreen(
     val activeAlbumId by settings.activeAlbumId.collectAsState()
     val activeIndex by settings.activeIndex.collectAsState()
 
+    var editing by remember(imageUri) { mutableStateOf(false) }
     val album: Album? = albumList.find { it.id == albumId }
     val image: WallpaperImage? = album?.images?.find { it.uri == imageUri }
     // Canlı bilgiler: albümdeki sıra / gösterim değişince yeniden hesapla
@@ -169,21 +175,34 @@ fun ImageDetailsScreen(
                     )
                 }
             }
-            item(key = "toolbar") {
-                ImageToolbar(
-                    albumId = album.id,
-                    image = image,
-                    isEditable = live.isEditable,
-                    onPreviewInvalidated = { displayVersion++ }
-                )
+            item(key = "actions") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    TextButton(onClick = { sharePhoto(context, image.uri, metadata?.mimeType) }) {
+                        Text(LanguageManager.t("Paylaş", "Share", context))
+                    }
+                    TextButton(onClick = { editing = !editing }) {
+                        Text(if (editing) LanguageManager.t("Bitti", "Done", context)
+                            else LanguageManager.t("Düzenle", "Edit", context))
+                    }
+                }
             }
-            item(key = "phone") {
-                MiniPhoneScreen(
-                    image = image,
-                    displayFit = displayFit,
-                    effects = globalEffects,
-                    displayVersion = displayVersion
-                )
+            if (editing) {
+                item(key = "toolbar") {
+                    ImageToolbar(
+                        albumId = album.id,
+                        image = image,
+                        isEditable = live.isEditable,
+                        onPreviewInvalidated = { displayVersion++ }
+                    )
+                }
+                item(key = "phone") {
+                    MiniPhoneScreen(
+                        image = image,
+                        displayFit = displayFit,
+                        effects = globalEffects,
+                        displayVersion = displayVersion
+                    )
+                }
             }
             item(key = "info") {
                 PhotoInfoCard(live = live, metadata = metadata)
@@ -229,6 +248,7 @@ private fun ImageHero(
             Box(
                 Modifier
                     .fillMaxWidth()
+                    .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.46f).dp)
                     .aspectRatio(ratio)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
@@ -253,6 +273,13 @@ private fun ImageHero(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                metadata?.let { data ->
+                    Text(listOfNotNull(
+                        if (data.width > 0 && data.height > 0) "${data.width} × ${data.height}" else null,
+                        WallpaperPreview.formatBytes(data.byteSize),
+                        WallpaperPreview.formatTimestamp(data.lastModified)
+                    ).joinToString("  ·  "), style = MaterialTheme.typography.bodySmall)
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "${album.name}  ·  " + LanguageManager.t("Görsel", "Image", context) +
@@ -608,5 +635,26 @@ private fun InfoRow(label: String, value: String?) {
             fontWeight = FontWeight.Medium,
             modifier = Modifier.weight(1f)
         )
+    }
+}
+
+private fun sharePhoto(context: android.content.Context, source: String, mime: String?) {
+    runCatching {
+        val uri = Uri.parse(source)
+        val stream = if (uri.scheme == "content") uri else {
+            androidx.core.content.FileProvider.getUriForFile(
+                context, "${context.packageName}.fileprovider", java.io.File(requireNotNull(uri.path))
+            )
+        }
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = mime ?: "image/*"
+            putExtra(Intent.EXTRA_STREAM, stream)
+            clipData = android.content.ClipData.newRawUri(null, stream)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(send, null))
+    }.onFailure {
+        Toast.makeText(context, LanguageManager.t("Fotoğraf paylaşılamadı", "Could not share photo", context),
+            Toast.LENGTH_SHORT).show()
     }
 }

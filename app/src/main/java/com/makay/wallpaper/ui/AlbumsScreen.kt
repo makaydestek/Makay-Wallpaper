@@ -1,5 +1,12 @@
 package com.makay.wallpaper.ui
 
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.*
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -44,12 +51,10 @@ import com.makay.wallpaper.util.LanguageManager
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AlbumsScreen(
-    onNavigateBack: () -> Unit,
+    header: @Composable () -> Unit,
     onOpenAlbum: (String) -> Unit,
     onNeedPermission: () -> Unit,
-    /** Ana ekrandaki telefon ekranından açıldı: seçim aktif albüm olarak uygulanır. */
-    selectingForHome: Boolean = false,
-    onAlbumSelectedForHome: (String) -> Unit = {}
+    onSelected: () -> Unit
 ) {
     val context = LocalContext.current
     val repo = remember { AlbumRepository.getInstance(context) }
@@ -68,218 +73,102 @@ fun AlbumsScreen(
         onNeedPermission = onNeedPermission,
         onBusy = { busyMessage = it }
     )
-    /** Seçim akışı: hangi kaynak? (Wallpaper Changer onay adımı) */
     var askSource by remember { mutableStateOf(false) }
-
-    fun newAlbumName(): String {
-        val fmt = java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.getDefault())
-        return LanguageManager.t(
-            "Albüm ${fmt.format(java.util.Date())}",
-            "Album ${fmt.format(java.util.Date())}",
-            context
-        )
-    }
+    val activeIndex by settings.activeIndex.collectAsState()
+    val scope = rememberCoroutineScope()
+    var applying by remember { mutableStateOf(false) }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        if (selectingForHome) {
-                            LanguageManager.t("Albüm seç", "Choose album", context)
-                        } else {
-                            LanguageManager.t("Albümler", "Albums", context)
-                        },
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                navigationIcon = {
-                    TvIconButton(onClick = onNavigateBack) {
-                        Text("←", style = MaterialTheme.typography.titleLarge)
-                    }
-                }
-            )
+        topBar = header,
+        floatingActionButton = {
+            FloatingActionButton(onClick = { askSource = true }) {
+                Icon(androidx.compose.material.icons.Icons.Default.Add,
+                    LanguageManager.t("Albüm ekle", "Add album", context))
+            }
         }
     ) { padding ->
-        // Sıra: Hızlı başlat → Kayıtlı albümler → Zamanlayıcı (tek kaydırma)
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(vertical = 16.dp)
+            modifier = Modifier.fillMaxSize().padding(padding),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp)
         ) {
-            item(key = "quick_start") {
-                QuickWallpaperSourceButtons(
-                    onNeedPermission = onNeedPermission,
-                    prominent = true,
-                    onCompleted = { /* ana akış zaten uyguladı */ }
-                )
-            }
-
-            item(key = "albums_header") {
-                Column(Modifier.padding(top = 8.dp)) {
-                    Text(
-                        LanguageManager.t("Kayıtlı albümler", "Saved albums", context),
-                        fontWeight = FontWeight.SemiBold,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-                    TvActionButton(
-                        onClick = { showCreate = true },
-                        modifier = Modifier.fillMaxWidth().height(44.dp),
-                        idle = MaterialTheme.colorScheme.tertiary
-                    ) {
-                        Text(
-                            LanguageManager.t("Boş albüm oluştur", "Create empty album", context)
-                        )
-                    }
-                    if (selectingForHome) {
-                        TvActionButton(
-                            onClick = { askSource = true },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(46.dp)
-                                .padding(top = 8.dp),
-                            idle = MaterialTheme.colorScheme.primary
-                        ) {
-                            TvButtonLabel(
-                                LanguageManager.t(
-                                    "Hangi fotoğraflar? — yeni albüm ekle",
-                                    "Which photos? — add new album",
-                                    context
-                                ),
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
-            }
-
             if (albums.isEmpty()) {
-                item(key = "albums_empty") {
-                    Text(
-                        LanguageManager.t(
-                            "Henüz albüm yok. Hızlı başlat ile görsel/klasör seçin veya boş albüm oluşturun.",
-                            "No albums yet. Use Quick start or create an empty album.",
-                            context
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
+                item {
+                    QuickWallpaperSourceButtons(onNeedPermission = onNeedPermission, prominent = true,
+                        onCompleted = { onSelected() })
                 }
             }
-
             items(albums, key = { it.id }) { album ->
-                val isActive = album.id == activeId
-                // Albüm seçimi = ana ekranda o albümün aktif fotoğrafını uygula
-                // (Wallpaper Changer: seçim uygulama içinde, cihaz ekranında görünür).
-                val applySelection = {
-                    if (album.images.isEmpty()) {
-                        Toast.makeText(
-                            context,
-                            LanguageManager.t(
-                                "Bu albümde görsel yok — önce görsel ekleyin.",
-                                "This album has no images — add images first.",
-                                context
-                            ),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    } else {
-                        WallpaperController.setAlbum(context, album.id)
-                        if (selectingForHome) onAlbumSelectedForHome(album.id)
-                    }
-                }
+                val active = activeId == album.id
+                val cover = album.images.getOrNull(if (active) activeIndex else 0)
+                    ?: album.images.firstOrNull()
+                var menu by remember { mutableStateOf(false) }
                 Card(
-                    onClick = applySelection,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (active) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerHigh
+                    )
                 ) {
-                    Column(
-                        Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(album.name, fontWeight = FontWeight.SemiBold)
-                            if (isActive) {
-                                Text(
-                                    LanguageManager.t("Aktif", "Active", context),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                        Text(
-                            LanguageManager.t(
-                                "${album.images.size} görsel",
-                                "${album.images.size} images",
-                                context
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    if (cover != null) {
+                        coil.compose.AsyncImage(
+                            model = cover.uri,
+                            contentDescription = album.name,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxWidth().aspectRatio(2.1f)
+                                .clickable { onOpenAlbum(album.id) }
                         )
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            TextButton(onClick = {
-                                renameAlbumId = album.id
-                                renameValue = album.name
-                            }) {
-                                Text(LanguageManager.t("Ad", "Rename", context))
-                            }
-                            TextButton(onClick = { launchImages(album.id) }) {
-                                Text(LanguageManager.t("Görsel", "Images", context))
-                            }
-                            TextButton(onClick = { launchFolder(album.id) }) {
-                                Text(LanguageManager.t("Klasör", "Folder", context))
-                            }
-                            TextButton(
-                                onClick = {
-                                    if (album.images.isEmpty()) {
-                                        Toast.makeText(
-                                            context,
-                                            LanguageManager.t(
-                                                "Önce görsel ekleyin",
-                                                "Add images first",
-                                                context
-                                            ),
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    } else if (WallpaperController.setAlbum(context, album.id)) {
-                                        Toast.makeText(
-                                            context,
-                                            LanguageManager.t(
-                                                "Uygulandı",
-                                                "Applied",
-                                                context
-                                            ),
-                                            Toast.LENGTH_SHORT
-                                        ).show()
+                    }
+                    Row(Modifier.fillMaxWidth().padding(start = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).clickable { onOpenAlbum(album.id) }.padding(vertical = 10.dp)) {
+                            Text(album.name, fontWeight = FontWeight.Bold, maxLines = 2,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Text(LanguageManager.t("${album.images.size} görsel", "${album.images.size} images", context),
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (cover != null) {
+                            TextButton(enabled = !applying, onClick = {
+                                if (active) onSelected()
+                                else {
+                                    applying = true
+                                    scope.launch {
+                                        try {
+                                            val ok = withContext(Dispatchers.IO) {
+                                                WallpaperController.setAlbum(context, album.id)
+                                            }
+                                            if (ok) onSelected()
+                                            else Toast.makeText(context, LanguageManager.t(
+                                                "Duvar kağıdı uygulanamadı", "Could not apply wallpaper", context),
+                                                Toast.LENGTH_SHORT).show()
+                                        } finally { applying = false }
                                     }
                                 }
-                            ) {
-                                Text(
-                                    LanguageManager.t("Kullan", "Use", context),
-                                    fontWeight = FontWeight.Bold
-                                )
+                            }) {
+                                Text(if (active) LanguageManager.t("✓ Aktif", "✓ Active", context)
+                                    else LanguageManager.t("Kullan", "Use", context))
+                            }
+                        } else {
+                            TextButton(onClick = { launchImages(album.id) }) {
+                                Text(LanguageManager.t("Görsel ekle", "Add images", context))
+                            }
+                        }
+                        androidx.compose.foundation.layout.Box {
+                            IconButton(onClick = { menu = true }) {
+                                Icon(androidx.compose.material.icons.Icons.Default.MoreVert,
+                                    LanguageManager.t("Albüm işlemleri", "Album actions", context))
+                            }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                DropdownMenuItem(text = { Text(LanguageManager.t("Görsel ekle", "Add images", context)) },
+                                    onClick = { menu = false; launchImages(album.id) })
+                                DropdownMenuItem(text = { Text(LanguageManager.t("Klasör seç", "Pick folder", context)) },
+                                    onClick = { menu = false; launchFolder(album.id) })
+                                DropdownMenuItem(text = { Text(LanguageManager.t("Ad değiştir", "Rename", context)) },
+                                    onClick = { menu = false; renameAlbumId = album.id; renameValue = album.name })
                             }
                         }
                     }
                 }
-            }
-
-            item(key = "timer_section") {
-                TimerControls(
-                    compact = true,
-                    modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)
-                )
             }
         }
     }
@@ -326,43 +215,19 @@ fun AlbumsScreen(
     if (askSource) {
         AlertDialog(
             onDismissRequest = { askSource = false },
-            title = {
-                Text(LanguageManager.t("Hangi fotoğraflar?", "Which photos?", context))
-            },
+            title = { Text(LanguageManager.t("Albüm ekle", "Add album", context)) },
             text = {
-                Text(
-                    LanguageManager.t(
-                        "Yeni albüm oluşturulur, seçtiğiniz fotoğraflar telefon ekranına " +
-                            "anında uygulanır.",
-                        "A new album is created and the photos you pick are applied to the " +
-                            "phone screen instantly.",
-                        context
-                    )
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    askSource = false
-                    val album = repo.create(newAlbumName())
-                    launchImages(album.id)
-                }) {
-                    Text(LanguageManager.t("Galeriden seç", "From gallery", context))
-                }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = {
-                        askSource = false
-                        val album = repo.create(newAlbumName())
-                        launchFolder(album.id)
-                    }) {
-                        Text(LanguageManager.t("Klasör seç", "Pick folder", context))
-                    }
-                    TextButton(onClick = { askSource = false }) {
-                        Text(LanguageManager.t("İptal", "Cancel", context))
+                Column {
+                    QuickWallpaperSourceButtons(onNeedPermission = { askSource = false; onNeedPermission() },
+                        prominent = true, onCompleted = { askSource = false; onSelected() })
+                    TextButton(onClick = { askSource = false; showCreate = true }) {
+                        Text(LanguageManager.t("Boş albüm oluştur", "Create empty album", context))
                     }
                 }
-            }
+            },
+            confirmButton = { TextButton(onClick = { askSource = false }) {
+                Text(LanguageManager.t("Kapat", "Close", context))
+            } }
         )
     }
 

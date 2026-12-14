@@ -1,5 +1,10 @@
 package com.makay.wallpaper.ui
 
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,7 +19,7 @@ sealed class AppScreen {
     data object Home : AppScreen()
     data object Albums : AppScreen()
     data class AlbumDetail(val id: String) : AppScreen()
-    data class Crop(val albumId: String, val uri: String) : AppScreen()
+    data class Crop(val photo: ImageDetails) : AppScreen()
     /** Telefon ekranındaki fotoğrafa tıklanınca: «Fotoğraf bilgileri» */
     data class ImageDetails(
         val albumId: String,
@@ -22,8 +27,6 @@ sealed class AppScreen {
         /** Bilgi ekranından dönünce nereye? (ana ekrandaki telefon ekranı) */
         val fromHome: Boolean = false
     ) : AppScreen()
-    /** Ana ekrandan albüm seçimi — seçim aktif albüm olarak uygulanır */
-    data class AlbumsForHome(val picked: Boolean = false) : AppScreen()
     data object Timer : AppScreen()
     data object Schedules : AppScreen()
     data object Settings : AppScreen()
@@ -69,62 +72,56 @@ fun MainAppContent() {
     BackHandler(enabled = currentScreen !is AppScreen.Home) {
         currentScreen = when (val s = currentScreen) {
             is AppScreen.AlbumDetail -> AppScreen.Albums
-            is AppScreen.Crop -> AppScreen.AlbumDetail(s.albumId)
+            is AppScreen.Crop -> s.photo
             // Fotoğraf bilgileri: nereden açıldıysa oraya dön
             is AppScreen.ImageDetails -> if (s.fromHome) AppScreen.Home else AppScreen.AlbumDetail(s.albumId)
-            is AppScreen.AlbumsForHome -> AppScreen.Home
             AppScreen.Permissions -> permissionsReturn
             AppScreen.Albums, AppScreen.Timer, AppScreen.Schedules, AppScreen.Settings -> AppScreen.Home
             else -> AppScreen.Home
         }
     }
 
+    val header: @Composable () -> Unit = {
+        MainTabs(currentScreen) { currentScreen = it }
+    }
+    val pages = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     when (val screen = currentScreen) {
         AppScreen.Home -> HomeScreen(
             onNavigateTimer = { currentScreen = AppScreen.Timer },
             onNavigateSchedules = { currentScreen = AppScreen.Schedules },
-            onNavigateSettings = { currentScreen = AppScreen.Settings },
+            header = header,
             onNavigatePermissions = {
                 permissionsReturn = AppScreen.Home
                 currentScreen = AppScreen.Permissions
             },
             // Telefon ekranı: seçim yapılınca aktif albüm uygulanır → ekrandaki fotoğraf gelir
-            onPickAlbum = { currentScreen = AppScreen.AlbumsForHome() },
+            onPickAlbum = { currentScreen = AppScreen.Albums },
             onOpenImageDetails = { albumId, uri ->
                 currentScreen = AppScreen.ImageDetails(albumId, uri, fromHome = true)
             }
         )
-        is AppScreen.AlbumsForHome -> AlbumsScreen(
-            onNavigateBack = { currentScreen = AppScreen.Home },
-            onOpenAlbum = { id -> currentScreen = AppScreen.AlbumDetail(id) },
-            onNeedPermission = {
-                permissionsReturn = screen
-                currentScreen = AppScreen.Permissions
-            },
-            selectingForHome = true,
-            onAlbumSelectedForHome = {
-                // Albüm seçilince hemen uygulanır; telefon ekranındaki aktif fotoğraf görünür
-                currentScreen = AppScreen.Home
-            }
-        )
-        AppScreen.Albums -> AlbumsScreen(
-            onNavigateBack = { currentScreen = AppScreen.Home },
-            onOpenAlbum = { id -> currentScreen = AppScreen.AlbumDetail(id) },
-            onNeedPermission = {
-                permissionsReturn = AppScreen.Albums
-                currentScreen = AppScreen.Permissions
-            }
-        )
-        is AppScreen.AlbumDetail -> AlbumDetailScreen(
-            albumId = screen.id,
-            onNavigateBack = { currentScreen = AppScreen.Albums },
-            onOpenCrop = { albumId, uri -> currentScreen = AppScreen.Crop(albumId, uri) },
-            onOpenImageDetails = { uri -> currentScreen = AppScreen.ImageDetails(screen.id, uri) }
-        )
+        AppScreen.Albums -> pages.SaveableStateProvider("albums") {
+            AlbumsScreen(
+                onSelected = { currentScreen = AppScreen.Home },
+                header = header,
+                onOpenAlbum = { id -> currentScreen = AppScreen.AlbumDetail(id) },
+                onNeedPermission = {
+                    permissionsReturn = AppScreen.Albums
+                    currentScreen = AppScreen.Permissions
+                }
+            )
+        }
+        is AppScreen.AlbumDetail -> pages.SaveableStateProvider("grid:${screen.id}") {
+            AlbumDetailScreen(
+                albumId = screen.id,
+                onNavigateBack = { currentScreen = AppScreen.Albums },
+                onOpenImageDetails = { uri -> currentScreen = AppScreen.ImageDetails(screen.id, uri) }
+            )
+        }
         is AppScreen.Crop -> CropScreen(
-            albumId = screen.albumId,
-            imageUri = screen.uri,
-            onDone = { currentScreen = AppScreen.AlbumDetail(screen.albumId) }
+            albumId = screen.photo.albumId,
+            imageUri = screen.photo.uri,
+            onDone = { currentScreen = screen.photo }
         )
         is AppScreen.ImageDetails -> ImageDetailsScreen(
             albumId = screen.albumId,
@@ -136,14 +133,54 @@ fun MainAppContent() {
                     AppScreen.AlbumDetail(screen.albumId)
                 }
             },
-            onOpenCrop = { albumId, uri -> currentScreen = AppScreen.Crop(albumId, uri) },
+            onOpenCrop = { _, _ -> currentScreen = AppScreen.Crop(screen) },
             onOpenAlbum = { albumId -> currentScreen = AppScreen.AlbumDetail(albumId) }
         )
         AppScreen.Timer -> TimerScreen(onNavigateBack = { currentScreen = AppScreen.Home })
         AppScreen.Schedules -> SchedulesScreen(onNavigateBack = { currentScreen = AppScreen.Home })
-        AppScreen.Settings -> SettingsScreen(onNavigateBack = { currentScreen = AppScreen.Home })
+        AppScreen.Settings -> SettingsScreen(header)
         AppScreen.Permissions -> PermissionScreen(
             onDone = { currentScreen = permissionsReturn }
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MainTabs(screen: AppScreen, navigate: (AppScreen) -> Unit) {
+    val context = LocalContext.current
+    val pages = listOf(
+        AppScreen.Home to LanguageManager.t("Değişim", "Change", context),
+        AppScreen.Albums to LanguageManager.t("Albümler", "Albums", context),
+        AppScreen.Settings to LanguageManager.t("Ayarlar", "Settings", context)
+    )
+    val colors = MaterialTheme.colorScheme
+    Column {
+        TopAppBar(
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AppBrandLogo(size = 32.dp, corner = 8.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Makay Wallpaper", maxLines = 1)
+                }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = colors.primaryContainer,
+                titleContentColor = colors.onPrimaryContainer
+            )
+        )
+        TabRow(
+            selectedTabIndex = pages.indexOfFirst { it.first == screen }.coerceAtLeast(0),
+            containerColor = colors.primaryContainer,
+            contentColor = colors.onPrimaryContainer
+        ) {
+            pages.forEach { (page, label) ->
+                Tab(selected = page == screen, onClick = { navigate(page) }) {
+                    Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                        Text(label, style = MaterialTheme.typography.titleSmall)
+                    }
+                }
+            }
+        }
     }
 }
