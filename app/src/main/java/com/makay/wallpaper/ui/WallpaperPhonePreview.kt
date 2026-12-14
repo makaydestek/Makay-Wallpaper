@@ -91,15 +91,14 @@ fun WallpaperPhoneSection(
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val aspect = WallpaperPreview.screenAspect(context).coerceIn(0.4f, 0.62f)
-        val compact = maxWidth < 600.dp
-        // Dar telefonlarda dikey önizleme ana ekranın tamamını kaplamasın.
-        val phoneWidth = if (compact) {
-            minOf(300.dp * aspect, maxWidth * 0.44f).coerceAtLeast(112.dp)
-        } else {
-            minOf(maxHeight * aspect, maxWidth * 0.6f).coerceAtLeast(112.dp)
-        }
+        // Eski yerleşim: telefon önizlemesi ve albüm bilgisi yan yana.
+        val phoneWidth = minOf(maxHeight * aspect, maxWidth * 0.6f).coerceAtLeast(112.dp)
 
-        val phone: @Composable () -> Unit = {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             PhoneMockup(
                 width = phoneWidth,
                 onTapWallpaper = {
@@ -113,11 +112,9 @@ fun WallpaperPhoneSection(
                     EmptyPhoneScreen(onCreate = onPickAlbum)
                 }
             }
-        }
 
-        val details: @Composable (Modifier) -> Unit = { detailsModifier ->
             Column(
-                modifier = detailsModifier,
+                modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
@@ -163,26 +160,6 @@ fun WallpaperPhoneSection(
                         )
                     }
                 }
-            }
-        }
-
-        if (compact) {
-            Column(
-                Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                phone()
-                details(Modifier.fillMaxWidth())
-            }
-        } else {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                phone()
-                details(Modifier.weight(1f))
             }
         }
     }
