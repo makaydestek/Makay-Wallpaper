@@ -1,6 +1,6 @@
 package com.makay.wallpaper.ui
 
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -58,6 +59,7 @@ fun AlbumsScreen(
     onSelected: () -> Unit
 ) {
     val context = LocalContext.current
+    val maxCoverHeight = LocalConfiguration.current.screenHeightDp.dp * 0.60f
     val repo = remember { AlbumRepository.getInstance(context) }
     val settings = remember { WallpaperSettingsRepository.getInstance(context) }
     val albums by repo.albums.collectAsState()
@@ -116,8 +118,9 @@ fun AlbumsScreen(
                         coil.compose.AsyncImage(
                             model = cover.uri,
                             contentDescription = album.name,
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth().aspectRatio(2.1f)
+                            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                            modifier = Modifier.fillMaxWidth()
+                                .heightIn(max = maxCoverHeight)
                                 .clickable {
                                     if (active) onOpenPhoto(album.id, cover.uri) else onOpenAlbum(album.id)
                                 }
