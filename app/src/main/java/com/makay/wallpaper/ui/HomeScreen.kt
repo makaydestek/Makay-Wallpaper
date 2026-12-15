@@ -135,8 +135,7 @@ fun HomeScreen(
                 )
             }
 
-            // Telefon ekranı: seçilen albümün aktif fotoğrafı, cihaz ekranında görüneceği
-            // şekliyle (kırpma + efektler). Tıkla → Fotoğraf bilgileri.
+            // Aktif albümdeki fotoğrafı kırpmadan göster.
             WallpaperPhoneSection(
                 onOpenDetails = onOpenImageDetails,
                 onOpenAlbum = onOpenAlbum,

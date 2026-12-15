@@ -1,310 +1,108 @@
 package com.makay.wallpaper.ui
 
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.makay.wallpaper.core.WallpaperPreview
+import coil.compose.AsyncImage
 import com.makay.wallpaper.data.AlbumRepository
 import com.makay.wallpaper.data.WallpaperSettingsRepository
-import com.makay.wallpaper.domain.model.Album
-import com.makay.wallpaper.domain.model.WallpaperImage
 import com.makay.wallpaper.util.LanguageManager
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
-/**
- * «Telefon ekranı» — ana ekran seçimine göre aktif fotoğraf.
- *
- * Felsefe (Wallpaper Changer Pro): kullanıcı cihazı terk etmez; ana ekranda cihaz
- * ekranını taklit eden bir mockup görür. Mockup, CİHAZIN ekranıyla aynı hattan
- * ([WallpaperPreview] → [com.makay.wallpaper.core.WallpaperApplier]) çizilir; döndür /
- * kırp / aydınlık / bulanıklık araçları anında burada görünür.
- *
- * Ekrandaki fotoğrafa dokununca bilgi kartı açılır: albüm, adet, tarih, konum
- * (Fotoğraf bilgileri ekranı).
- */
 @Composable
 fun WallpaperPhoneSection(
     modifier: Modifier = Modifier,
-    maxHeight: Dp = 264.dp,
     onOpenDetails: (albumId: String, uri: String) -> Unit,
     onOpenAlbum: (String) -> Unit,
     onPickAlbum: () -> Unit
 ) {
     val context = LocalContext.current
     val settings = remember { WallpaperSettingsRepository.getInstance(context) }
-    val albumsRepo = remember { AlbumRepository.getInstance(context) }
-    val albumList by albumsRepo.albums.collectAsState()
-    val activeAlbumId by settings.activeAlbumId.collectAsState()
+    val albums by remember { AlbumRepository.getInstance(context) }.albums.collectAsState()
+    val activeId by settings.activeAlbumId.collectAsState()
     val activeIndex by settings.activeIndex.collectAsState()
+    val album = albums.find { it.id == activeId && it.images.isNotEmpty() }
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.56f
 
-    val album: Album? = albumList.find { it.id == activeAlbumId }
-    val image: WallpaperImage? = album?.images?.let { images ->
-        images.getOrNull(activeIndex.coerceIn(0, (images.size - 1).coerceAtLeast(0)))
-    }
-
-    Card(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(12.dp)) {
-            val aspect = WallpaperPreview.screenAspect(context).coerceIn(0.4f, 0.62f)
-            val phoneWidth = minOf(maxHeight * aspect, maxWidth * 0.38f)
-            val openPhoto = {
-                if (album != null && image != null) onOpenDetails(album.id, image.uri)
-                else onPickAlbum()
+    Card(modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+        if (album != null) {
+            val index = activeIndex.coerceIn(0, album.images.lastIndex)
+            val image = album.images[index]
+            val details = { onOpenDetails(album.id, image.uri) }
+            val count = album.images.size
+            key(image.uri) {
+                AsyncImage(
+                    model = image.uri,
+                    contentDescription = DetailsStrings.title(context),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth()
+                        .heightIn(min = minOf(96.dp, maxHeight), max = maxHeight)
+                        .clickable(onClick = details)
+                )
             }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PhoneMockup(
-                    width = phoneWidth,
-                    aspect = aspect,
-                    onTapWallpaper = openPhoto
-                ) {
-                    if (image != null) {
-                        androidx.compose.runtime.key(image.uri) { PhoneWallpaperImage(image) }
-                        PhoneStatusBarOverlay()
-                    } else {
-                        EmptyPhoneScreen(onCreate = onPickAlbum)
+            Surface(color = colors.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(
+                        Modifier.weight(1f).clickable { onOpenAlbum(album.id) }
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Text(album.name, style = type.titleMedium, fontWeight = FontWeight.Bold,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(LanguageManager.t("$count görsel", "$count images", context),
+                            style = type.bodySmall)
                     }
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (album != null && image != null) {
-                        Column(Modifier.fillMaxWidth().clickable { onOpenAlbum(album.id) }) {
-                            Text(LanguageManager.t("Aktif albüm", "Active album", context),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("${album.name} ›", style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(LanguageManager.t("✓ Aktif", "✓ Active", context), style = type.labelLarge)
+                    Box {
+                        var expanded by remember(album.id) { mutableStateOf(false) }
+                        IconButton(onClick = { expanded = true }) {
+                            Icon(Icons.Default.MoreVert, LanguageManager.t("Albüm işlemleri", "Album actions", context))
                         }
-                        val number = activeIndex.coerceIn(0, album.images.lastIndex) + 1
-                        Text(LanguageManager.t("Görsel $number / ${album.images.size}",
-                            "Image $number / ${album.images.size}", context),
-                            style = MaterialTheme.typography.bodyMedium)
-                        Text(LanguageManager.t("Gösterim: ${image.shownCount}", "Shown: ${image.shownCount}", context),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(DetailsStrings.title(context),
-                            modifier = Modifier.fillMaxWidth().clickable(onClick = openPhoto).padding(vertical = 12.dp),
-                            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    } else {
-                        Text(LanguageManager.t("Aktif fotoğraf yok", "No active photo", context),
-                            style = MaterialTheme.typography.titleMedium)
-                    }
-                    androidx.compose.material3.FilledTonalButton(onClick = onPickAlbum, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (image == null) LanguageManager.t("Albüm seç", "Pick album", context)
-                            else DetailsStrings.changeAlbum(context), textAlign = TextAlign.Center)
+                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                            DropdownMenuItem(
+                                text = { Text(LanguageManager.t("Albümü aç", "Open album", context)) },
+                                onClick = { expanded = false; onOpenAlbum(album.id) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(DetailsStrings.changeAlbum(context)) },
+                                onClick = { expanded = false; onPickAlbum() }
+                            )
+                        }
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun PhoneMockup(
-    width: Dp,
-    aspect: Float,
-    onTapWallpaper: () -> Unit,
-    content: @Composable () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .width(width)
-            .aspectRatio(aspect)
-            .clip(RoundedCornerShape(26.dp))
-            .background(Color(0xFF0B0B0D))
-            .padding(3.dp)
-            .clip(RoundedCornerShape(23.dp))
-            .clipToBounds()
-            .clickable(onClick = onTapWallpaper)
-    ) {
-        content()
-        // Işıklı kenar: mockup derinliği
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = 0.06f),
-                        0.35f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.16f)
-                    )
-                )
-        )
-        // Çentik
-        Box(
-            Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 8.dp)
-                .size(width = 58.dp, height = 7.dp)
-                .clip(RoundedCornerShape(50))
-                .background(Color.Black.copy(alpha = 0.55f))
-        )
-    }
-}
-
-@Composable
-private fun PhoneWallpaperImage(image: WallpaperImage) {
-    val context = LocalContext.current
-    val settings = remember { WallpaperSettingsRepository.getInstance(context) }
-    val key = image.detailsKey
-    val effectsVersion = settings.imageBrightness(key) to settings.imageBlur(key)
-    val bitmap by produceState<ImageBitmap?>(
-        initialValue = null,
-        image.detailsKey,
-        effectsVersion,
-        settings.displayFit.collectAsState().value,
-        settings.effects.collectAsState().value
-    ) {
-        value = withContext(Dispatchers.IO) {
-            runCatching {
-                WallpaperPreview.phoneBitmap(
-                    context = context,
-                    uri = image.uri,
-                    rotationDegrees = image.rotationDegrees,
-                    crop = image.cropRectNormalized()
-                )?.asImageBitmap()
-            }.getOrNull()
-        }
-    }
-    Box(Modifier.fillMaxSize().background(Color(0xFF14161A))) {
-        Crossfade(targetState = bitmap, animationSpec = tween(260), label = "phone_wallpaper") { frame ->
-            if (frame != null) {
-                Image(
-                    bitmap = frame,
-                    contentDescription = LanguageManager.t(
-                        "Telefon ekranındaki duvar kağıdı",
-                        "Wallpaper on phone screen",
-                        context
-                    ),
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                    filterQuality = FilterQuality.Medium
-                )
-            } else {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(strokeWidth = 2.dp)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                Text(LanguageManager.t("Görsel ${index + 1} / $count", "Image ${index + 1} / $count", context),
+                    style = type.titleSmall)
+                Text(LanguageManager.t("Gösterim: ${image.shownCount}", "Shown: ${image.shownCount}", context),
+                    style = type.bodyMedium, color = colors.onSurfaceVariant)
+                Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = details),
+                    contentAlignment = Alignment.CenterStart) {
+                    Text(DetailsStrings.title(context), color = colors.primary,
+                        style = type.labelLarge, fontWeight = FontWeight.SemiBold)
                 }
             }
+        } else {
+            Text(LanguageManager.t("Aktif fotoğraf yok", "No active photo", context),
+                modifier = Modifier.padding(14.dp), style = type.titleMedium)
         }
-    }
-}
-
-@Composable
-private fun EmptyPhoneScreen(onCreate: () -> Unit) {
-    val context = LocalContext.current
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF153059), Color(0xFF0A1626))))
-            .clickable(onClick = onCreate),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            Modifier.padding(horizontal = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                LanguageManager.t("Telefon ekranı", "Phone screen", context),
-                color = Color.White.copy(alpha = 0.55f),
-                style = MaterialTheme.typography.labelSmall
-            )
-            Text(
-                LanguageManager.t(
-                    "Albüm seçin — aktif fotoğraf burada görünür",
-                    "Choose an album — the active photo appears here",
-                    context
-                ),
-                color = Color.White,
-                textAlign = TextAlign.Center,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp
-            )
-            Text(
-                LanguageManager.t("Dokunun", "Tap here", context),
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold
-            )
-        }
-    }
-}
-
-@Composable
-private fun PhoneStatusBarOverlay() {
-    val now by produceState(initialValue = System.currentTimeMillis()) {
-        while (true) {
-            value = System.currentTimeMillis()
-            delay(15_000)
-        }
-    }
-    val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now))
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp)
-            .padding(top = 24.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(time, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            repeat(3) { step ->
-                Box(
-                    Modifier
-                        .size(if (step == 0) 5.dp else 4.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.85f))
-                )
-            }
+        FilledTonalButton(onClick = onPickAlbum,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp)
+                .heightIn(min = 48.dp)) {
+            Text(if (album == null) LanguageManager.t("Albüm seç", "Pick album", context)
+                else DetailsStrings.changeAlbum(context))
         }
     }
 }
