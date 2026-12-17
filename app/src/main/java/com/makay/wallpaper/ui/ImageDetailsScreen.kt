@@ -7,7 +7,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
@@ -27,6 +37,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -42,6 +53,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -49,6 +65,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.makay.wallpaper.core.WallpaperController
@@ -211,10 +228,14 @@ fun ImageDetailsScreen(
     }
 }
 
+private const val MAX_ZOOM = 5f
+private const val ZOOM_STEP = 1.25f
+
 // -------------------------------------------------------------------------
 // Üst görsel
 // -------------------------------------------------------------------------
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ImageHero(
     image: WallpaperImage,
@@ -245,24 +266,99 @@ private fun ImageHero(
 
     Card(shape = RoundedCornerShape(18.dp)) {
         Column {
+            var zoom by remember(image.uri) { mutableFloatStateOf(1f) }
+            var pan by remember(image.uri) { mutableStateOf(Offset.Zero) }
+            var boxSize by remember { mutableStateOf(IntSize.Zero) }
+            // Görüntü kutudan taşmayacak şekilde kaydırma sınırı
+            fun clampPan(p: Offset, z: Float): Offset {
+                val maxX = boxSize.width * (z - 1f) / 2f
+                val maxY = boxSize.height * (z - 1f) / 2f
+                return Offset(p.x.coerceIn(-maxX, maxX), p.y.coerceIn(-maxY, maxY))
+            }
+            fun setZoom(target: Float) {
+                zoom = target.coerceIn(1f, MAX_ZOOM)
+                pan = if (zoom <= 1f) Offset.Zero else clampPan(pan, zoom)
+            }
+
             Box(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.46f).dp)
                     .aspectRatio(ratio)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .clipToBounds()
+                    .onSizeChanged { boxSize = it }
+                    .pointerInput(image.uri) {
+                        // Initial geçiş: iki parmak hareketi, dikey liste kaydırmasından önce yakalanır
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            do {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val pressed = event.changes.count { it.pressed }
+                                if (pressed > 1 || zoom > 1f) {
+                                    val oldZoom = zoom
+                                    val newZoom = (oldZoom * event.calculateZoom()).coerceIn(1f, MAX_ZOOM)
+                                    // Parmak merkezinden yakınlaştır
+                                    val c = event.calculateCentroid(useCurrent = true) -
+                                        Offset(boxSize.width / 2f, boxSize.height / 2f)
+                                    val ratio = newZoom / oldZoom
+                                    val moved = c - (c - pan) * ratio + event.calculatePan()
+                                    zoom = newZoom
+                                    pan = if (newZoom <= 1f) Offset.Zero else clampPan(moved, newZoom)
+                                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                }
+                            } while (event.changes.any { it.pressed })
+                        }
+                    }
             ) {
                 val frame = preview
                 if (frame != null) {
                     Image(
                         bitmap = frame,
                         contentDescription = metadata?.displayName,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = zoom
+                                scaleY = zoom
+                                translationX = pan.x
+                                translationY = pan.y
+                            },
                         contentScale = ContentScale.Fit,
                         filterQuality = FilterQuality.High
                     )
                 } else {
                     SkeletonLoading(modifier = Modifier.fillMaxSize(), height = 0.dp)
+                }
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TvIconButton(
+                            onClick = { setZoom(zoom / ZOOM_STEP) },
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Text("−", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        }
+                        Text(
+                            "${(zoom * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier
+                                .width(52.dp)
+                                .clickable { setZoom(1f) },
+                            textAlign = TextAlign.Center
+                        )
+                        TvIconButton(
+                            onClick = { setZoom(zoom * ZOOM_STEP) },
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Text("+", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
