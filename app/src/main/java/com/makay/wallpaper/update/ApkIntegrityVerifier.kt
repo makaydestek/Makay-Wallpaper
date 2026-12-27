@@ -83,7 +83,8 @@ class ApkIntegrityVerifier(context: Context) {
         }
         if (installedDigests.intersect(apkDigests).isEmpty()) {
             return Result.Failed(
-                "İmza doğrulaması başarısız. Bu APK mevcut kurulumla aynı anahtarla imzalanmamış."
+                "İmza doğrulaması başarısız. Bu APK mevcut kurulumla aynı anahtarla imzalanmamış. " +
+                    "Eski sürümü kaldırıp bu APK’yı yeniden yükleyin; önce ayarlarınızı yedekleyin."
             )
         }
         return Result.Ok

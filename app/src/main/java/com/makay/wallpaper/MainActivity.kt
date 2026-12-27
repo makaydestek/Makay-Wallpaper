@@ -46,6 +46,14 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
+        if (savedInstanceState != null && intent != null &&
+            intent.getBooleanExtra(AppUpdateRepository.EXTRA_SHOW_UPDATE, false)
+        ) {
+            // Yeniden olusturmada eski bildirim ekstralari otomatik indirmeyi tekrar baslatmasin.
+            intent.removeExtra(AppUpdateRepository.EXTRA_SHOW_UPDATE)
+            intent.removeExtra(AppUpdateRepository.EXTRA_AUTO_DOWNLOAD)
+            intent.removeExtra(AppUpdateRepository.EXTRA_UPDATE_TAG)
+        }
         super.onCreate(savedInstanceState)
         instance = WeakReference(this)
         enableEdgeToEdge()

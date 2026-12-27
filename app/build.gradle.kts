@@ -251,6 +251,12 @@ afterEvaluate {
     // -PmakaySkipDeliveryApk=true: yalniz derleme dogrulamasi; APK/ klasorune yazmaz
     if (!skipDeliveryApk) {
         tasks.named("assembleRelease").configure {
+            doFirst {
+                check(hasReleaseKey) {
+                    "Release APK icin local.properties icinde RELEASE_STORE_FILE, " +
+                        "RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS ve RELEASE_KEY_PASSWORD tanimlanmali."
+                }
+            }
             finalizedBy("publishReleaseApk")
         }
         tasks.named("assembleDebug").configure {

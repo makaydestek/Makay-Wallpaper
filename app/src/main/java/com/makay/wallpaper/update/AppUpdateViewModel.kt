@@ -152,7 +152,10 @@ class AppUpdateViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun dismissDialog(postpone: Boolean) {
-        if (postpone) postponedThisSession = true
+        if (postpone) {
+            postponedThisSession = true
+            repository.cancelUpdateNotification()
+        }
         _state.update { it.copy(dialogVisible = false) }
     }
 
@@ -167,6 +170,8 @@ class AppUpdateViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun startDownloadAndInstall(activity: Activity) {
+        if (_state.value.downloading) return
+        repository.cancelUpdateNotification()
         val update = _state.value.available ?: return
         viewModelScope.launch {
             if (!repository.canRequestInstall()) {

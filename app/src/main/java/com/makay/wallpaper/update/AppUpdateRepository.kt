@@ -260,6 +260,10 @@ class AppUpdateRepository(context: Context) {
         nm.notify(NOTIFICATION_ID, notification)
     }
 
+    fun cancelUpdateNotification() {
+        appContext.getSystemService<NotificationManager>()?.cancel(NOTIFICATION_ID)
+    }
+
     private fun ensureChannel(nm: NotificationManager) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         nm.createNotificationChannel(
