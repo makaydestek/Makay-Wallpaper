@@ -24,13 +24,6 @@
 -keep class com.makay.wallpaper.receiver.** { *; }
 -keep class com.makay.wallpaper.service.** { *; }
 
-# Tink / security-crypto
--dontwarn com.google.errorprone.annotations.**
--dontwarn javax.annotation.**
--dontwarn javax.annotation.concurrent.**
--dontwarn androidx.security.crypto.**
--keep class androidx.security.crypto.** { *; }
-
 # Compose
 -dontwarn androidx.compose.**
 -keep class androidx.compose.runtime.** { *; }

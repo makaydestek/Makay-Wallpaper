@@ -413,4 +413,15 @@ exit /b 0
 6. `APK-Hazirla.bat` ile release hazırlayın ve GitHub'a yükleyin.
 
 ---
+---
+
+## 🔐 Gizlilik ve Güvenlik
+
+- Uygulama reklam göstermez ve kullanıcı verisi toplamaz. Ağ erişimi yalnız resmi GitHub Releases güncelleme kontrolü içindir.
+- Güncellemeler HTTPS üzerinden indirilir. Yönlendirmeler yalnız GitHub alan adlarına izin verir. APK, kurulumdan önce SHA-256, paket adı ve imza ile doğrulanır.
+- Günlük kayıtları yalnız hata ayıklama derlemesinde tutulur. Çökme raporu cihazda kalır; dosya yolu, URL veya kullanıcı içeriği yazılmaz.
+- Yedek dosyası geri yüklenirken dosya sayısı ve boyut sınırları uygulanır.
+- `keystore/` ve `local.properties` Git'e eklenmez.
+
+---
 *Bu belge **Makay Eko sistemi**'nin bir parçası olarak oluşturulmuştur. Tüm Makay uygulamalarıyla tutarlı tasarım, altyapı ve yayın süreçleri sağlanmıştır.*

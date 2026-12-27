@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -19,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -40,6 +42,7 @@ import com.makay.wallpaper.domain.model.IntervalUnit
 import com.makay.wallpaper.domain.model.PlayOrder
 import com.makay.wallpaper.domain.model.TimerSettings
 import com.makay.wallpaper.util.LanguageManager
+import com.makay.wallpaper.util.TimerFeatureSync
 
 /**
  * Zamanlayıcı kontrolleri — Albümler ekranında (ve isteğe bağlı ayrı Timer ekranında) kullanılır.
@@ -57,6 +60,7 @@ fun TimerControls(modifier: Modifier = Modifier, compact: Boolean = false) {
     }
     val playOrder = timer.effectivePlayOrder()
     var expanded by remember { mutableStateOf(!compact) }
+    var setupState by remember { mutableStateOf<TimerFeatureSync.State?>(null) }
 
     fun save(updated: TimerSettings) {
         // Her zaman son timer üzerine yaz — aralık kaydı sıralamayı geri almasın
@@ -79,6 +83,14 @@ fun TimerControls(modifier: Modifier = Modifier, compact: Boolean = false) {
     fun setEnabled(enabled: Boolean) {
         val v = valueText.toIntOrNull()?.coerceAtLeast(1) ?: repo.timer.value.intervalValue
         save(repo.timer.value.copy(intervalValue = v, enabled = enabled))
+        if (enabled) {
+            // İlgili uygulama içi özellikler otomatik açılır; sistem ayarları eksikse rehber gösterilir.
+            TimerFeatureSync.enableAppFeatures(context)
+            setupState = TimerFeatureSync.snapshot(context).takeUnless { it.allReady }
+        } else {
+            TimerFeatureSync.disableAppFeatures(context)
+            setupState = null
+        }
         Toast.makeText(
             context,
             if (enabled) {
@@ -295,6 +307,108 @@ fun TimerControls(modifier: Modifier = Modifier, compact: Boolean = false) {
             }
         }
     }
+
+    setupState?.let { state ->
+        TimerSetupDialog(
+            state = state,
+            onDismiss = { setupState = null },
+            onOpenLiveWallpaper = {
+                TimerFeatureSync.openSystemSetup(context, TimerFeatureSync.Missing.LIVE_WALLPAPER)
+                setupState = null
+            },
+            onOpenAccessibility = {
+                TimerFeatureSync.openSystemSetup(context, TimerFeatureSync.Missing.ACCESSIBILITY)
+                setupState = null
+            },
+            onEnableGestures = {
+                TimerFeatureSync.enableAppFeatures(context)
+                setupState = TimerFeatureSync.snapshot(context).takeUnless { it.allReady }
+            }
+        )
+    }
+}
+
+@Composable
+private fun TimerSetupDialog(
+    state: TimerFeatureSync.State,
+    onDismiss: () -> Unit,
+    onOpenLiveWallpaper: () -> Unit,
+    onOpenAccessibility: () -> Unit,
+    onEnableGestures: () -> Unit
+) {
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                LanguageManager.t(
+                    "Zamanlayıcı için eksik özellikler",
+                    "Missing features for the timer",
+                    context
+                )
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    LanguageManager.t(
+                        "Zamanlayıcı açıldı. İlgili özellikler kapalı; açmak için aşağıya dokunun.",
+                        "Timer is on. Related features are off; tap below to turn them on.",
+                        context
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (TimerFeatureSync.Missing.ACTIVE_ALBUM in state.missing) {
+                    Text(
+                        LanguageManager.t(
+                            "• Aktif albüm boş — Albümler'den görsel ekleyin",
+                            "• Active album is empty — add images in Albums",
+                            context
+                        )
+                    )
+                }
+                if (TimerFeatureSync.Missing.GESTURES in state.missing) {
+                    TextButton(onClick = onEnableGestures) {
+                        Text(
+                            LanguageManager.t(
+                                "• Jestleri aç",
+                                "• Turn gestures on",
+                                context
+                            )
+                        )
+                    }
+                }
+                if (TimerFeatureSync.Missing.LIVE_WALLPAPER in state.missing) {
+                    TextButton(onClick = onOpenLiveWallpaper) {
+                        Text(
+                            LanguageManager.t(
+                                "• Canlı duvar kağıdını aç (sistem ekranı)",
+                                "• Turn live wallpaper on (system screen)",
+                                context
+                            )
+                        )
+                    }
+                }
+                if (TimerFeatureSync.Missing.ACCESSIBILITY in state.missing) {
+                    TextButton(onClick = onOpenAccessibility) {
+                        Text(
+                            LanguageManager.t(
+                                "• Erişilebilirliği aç (İndirilen uygulamalar → Makay Wallpaper jestleri)",
+                                "• Turn accessibility on (Downloaded apps → Makay Wallpaper gestures)",
+                                context
+                            )
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(LanguageManager.t("Tamam", "OK", context))
+            }
+        }
+    )
 }
 
 /** Eşit genişlikte chip ızgarası — düzensiz kaymayı önler. */

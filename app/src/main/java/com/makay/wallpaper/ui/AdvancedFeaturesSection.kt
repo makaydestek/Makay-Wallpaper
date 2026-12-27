@@ -59,7 +59,23 @@ fun AdvancedFeaturesSection() {
     }
 
     var controlNotifOn by remember {
-        mutableStateOf(com.makay.wallpaper.util.WallpaperControlNotification.isEnabled(context))
+        mutableStateOf(
+            com.makay.wallpaper.util.WallpaperControlNotification.isEnabled(context) &&
+                com.makay.wallpaper.util.PermissionHelper.hasNotificationPermission(context)
+        )
+    }
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        controlNotifOn = granted
+        com.makay.wallpaper.util.WallpaperControlNotification.setEnabled(context, granted)
+        if (!granted) {
+            android.widget.Toast.makeText(
+                context,
+                LanguageManager.t("Bildirim izni gerekli", "Notification permission required", context),
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        }
     }
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(BackupRestore.ZIP_MIME)
@@ -313,8 +329,15 @@ fun AdvancedFeaturesSection() {
                     ),
                     controlNotifOn
                 ) {
-                    controlNotifOn = it
-                    com.makay.wallpaper.util.WallpaperControlNotification.setEnabled(context, it)
+                    if (it &&
+                        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+                        !com.makay.wallpaper.util.PermissionHelper.hasNotificationPermission(context)
+                    ) {
+                        notifPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        controlNotifOn = it
+                        com.makay.wallpaper.util.WallpaperControlNotification.setEnabled(context, it)
+                    }
                 }
             }
         }

@@ -2,7 +2,6 @@ package com.makay.wallpaper.util
 
 import android.content.Context
 import android.net.Uri
-import android.util.Log
 import java.io.File
 import java.util.UUID
 
@@ -41,7 +40,7 @@ object ImageImportHelper {
             }
             Uri.fromFile(out).toString()
         }.onFailure {
-            Log.w(TAG, "Import failed: $uri", it)
+            AppLog.w(TAG, "Import failed", it)
         }.getOrNull()
     }
 

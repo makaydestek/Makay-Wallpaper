@@ -1,7 +1,6 @@
 package com.makay.wallpaper.util
 
 import android.content.Context
-import android.util.Log
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -21,7 +20,7 @@ object CrashLogger {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             runCatching { write(app, thread.name, throwable) }
-            Log.e(TAG, "Uncaught exception: ${throwable.javaClass.name}")
+            AppLog.e(TAG, "Uncaught exception: ${throwable.javaClass.name}")
             previous?.uncaughtException(thread, throwable)
         }
     }

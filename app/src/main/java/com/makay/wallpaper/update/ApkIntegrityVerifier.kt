@@ -69,7 +69,12 @@ class ApkIntegrityVerifier(context: Context) {
         if (installedDigests.isEmpty()) {
             return Result.Failed("Yüklü uygulamanın imzası okunamadı.")
         }
-        var apkDigests = archiveSigningDigests(archiveInfo)
+        var apkDigests = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            archiveSigningDigests(archiveInfo)
+        } else {
+            @Suppress("DEPRECATION")
+            digestsFromLegacySignatures(archiveInfo.signatures)
+        }
         if (apkDigests.isEmpty()) {
             apkDigests = fallbackJarCertDigests(apkFile)
         }
@@ -153,6 +158,7 @@ class ApkIntegrityVerifier(context: Context) {
         return info
     }
 
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.P)
     private fun archiveSigningDigests(info: android.content.pm.PackageInfo): Set<String> {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             digestsFromSigningInfo(info.signingInfo)
@@ -162,6 +168,7 @@ class ApkIntegrityVerifier(context: Context) {
         }
     }
 
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.P)
     private fun digestsFromSigningInfo(
         signingInfo: android.content.pm.SigningInfo?
     ): Set<String> {
@@ -206,14 +213,23 @@ class ApkIntegrityVerifier(context: Context) {
             return digest.digest().joinToString("") { b -> "%02x".format(b) }
         }
 
+        /** HTTPS, ek port yok (veya 443), kullanıcı bilgisi yok. */
+        fun parseTrustedHttpsUri(url: String): java.net.URI? {
+            val trimmed = url.trim()
+            if (!trimmed.startsWith("https://", ignoreCase = true)) return null
+            val parsed = runCatching { java.net.URI(trimmed) }.getOrNull() ?: return null
+            if (!parsed.scheme.equals("https", ignoreCase = true)) return null
+            if (parsed.userInfo != null) return null
+            if (parsed.port != -1 && parsed.port != 443) return null
+            return parsed
+        }
+
         fun isTrustedGitHubReleaseUrl(
             url: String,
             owner: String = BuildConfig.UPDATE_GITHUB_OWNER,
             repo: String = BuildConfig.UPDATE_GITHUB_REPO
         ): Boolean {
-            val trimmed = url.trim()
-            if (!trimmed.startsWith("https://", ignoreCase = true)) return false
-            val parsed = runCatching { java.net.URI(trimmed) }.getOrNull() ?: return false
+            val parsed = parseTrustedHttpsUri(url) ?: return false
             val host = parsed.host?.lowercase(java.util.Locale.US) ?: return false
             val path = parsed.path.orEmpty()
             val o = owner.lowercase(java.util.Locale.US)
@@ -221,13 +237,30 @@ class ApkIntegrityVerifier(context: Context) {
             return when (host) {
                 "github.com" -> {
                     val expected = "/$o/$r/releases/download/"
-                    path.lowercase(java.util.Locale.US).startsWith(expected)
+                    path.lowercase(java.util.Locale.US).startsWith(expected) &&
+                        !path.contains("..") &&
+                        !path.contains("//")
                 }
                 "objects.githubusercontent.com",
                 "release-assets.githubusercontent.com",
-                "github-releases.githubusercontent.com" -> true
+                "github-releases.githubusercontent.com" -> !path.contains("..")
                 else -> false
             }
+        }
+
+        private val TRUSTED_REDIRECT_HOSTS = setOf(
+            "github.com",
+            "api.github.com",
+            "objects.githubusercontent.com",
+            "release-assets.githubusercontent.com",
+            "github-releases.githubusercontent.com"
+        )
+
+        /** Yönlendirme hedefi yalnız HTTPS ve GitHub güncelleme alan adları olabilir. */
+        fun isTrustedRedirectUrl(url: String): Boolean {
+            val parsed = parseTrustedHttpsUri(url) ?: return false
+            val host = parsed.host?.lowercase(java.util.Locale.US) ?: return false
+            return host in TRUSTED_REDIRECT_HOSTS && !parsed.path.orEmpty().contains("..")
         }
 
         fun parseSha256Fingerprint(text: String, apkName: String = ""): String? {

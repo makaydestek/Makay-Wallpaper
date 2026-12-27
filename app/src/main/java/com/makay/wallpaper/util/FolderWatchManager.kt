@@ -8,7 +8,6 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.provider.MediaStore
-import android.util.Log
 import com.makay.wallpaper.data.AlbumRepository
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -81,7 +80,7 @@ object FolderWatchManager {
                 val path = resolveWatchablePath(album.folderPath!!) ?: return@forEach
                 startFileObserver(album.id, path)
             }
-        Log.d(TAG, "Watching ${observers.size} folder path(s)")
+        AppLog.d(TAG, "Watching ${observers.size} folder path(s)")
     }
 
     fun requestScanSoon() {
@@ -113,7 +112,7 @@ object FolderWatchManager {
             }
 
             override fun onChange(selfChange: Boolean, uri: Uri?) {
-                Log.d(TAG, "MediaStore change: $uri")
+                AppLog.d(TAG, "MediaStore change")
                 requestScanSoon()
             }
         }
@@ -137,7 +136,7 @@ object FolderWatchManager {
             override fun onEvent(event: Int, path: String?) {
                 val e = event and FileObserver.ALL_EVENTS
                 if (e == 0) return
-                Log.d(TAG, "FileObserver album=$albumId event=$e file=$path")
+                AppLog.d(TAG, "FileObserver album=$albumId event=$e")
                 requestScanSoon()
             }
         }

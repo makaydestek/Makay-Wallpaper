@@ -667,6 +667,10 @@ fun SettingsScreen(header: @Composable () -> Unit) {
                         com.makay.wallpaper.util.BatteryOptimizationHelper
                             .isIgnoringBatteryOptimizations(context)
                     }
+                    val exactAlarmOk = remember(batteryTick) {
+                        com.makay.wallpaper.util.BatteryOptimizationHelper
+                            .canScheduleExactAlarms(context)
+                    }
                     Text(
                         if (batteryOk) {
                             LanguageManager.t(
@@ -688,6 +692,33 @@ fun SettingsScreen(header: @Composable () -> Unit) {
                             MaterialTheme.colorScheme.error
                         }
                     )
+                    if (!exactAlarmOk) {
+                        Text(
+                            LanguageManager.t(
+                                "Durum: kesin alarm izni kapalı — kısa aralıklar gecikebilir",
+                                "Status: exact alarm permission off — short intervals may delay",
+                                context
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        TvActionButton(
+                            onClick = {
+                                com.makay.wallpaper.util.BatteryOptimizationHelper
+                                    .openExactAlarmSettings(context)
+                            },
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            idle = MaterialTheme.colorScheme.tertiary
+                        ) {
+                            Text(
+                                LanguageManager.t(
+                                    "Kesin alarm iznini aç",
+                                    "Allow exact alarms",
+                                    context
+                                )
+                            )
+                        }
+                    }
                     SettingsHelpSection(
                         titleTr = "Neden gerekli?",
                         titleEn = "Why needed?"

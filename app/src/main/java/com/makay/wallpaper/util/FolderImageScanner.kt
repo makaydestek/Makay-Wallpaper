@@ -3,7 +3,6 @@ package com.makay.wallpaper.util
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
-import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import java.io.File
 import java.util.ArrayDeque
@@ -52,7 +51,7 @@ object FolderImageScanner {
                 }
                 ScanResult(images, completed = true)
             } catch (e: Exception) {
-                Log.e(TAG, "scan failed: $treeUriOrPath", e)
+                AppLog.e(TAG, "scan failed", e)
                 ScanResult(emptyList(), completed = false)
             }
         }

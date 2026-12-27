@@ -29,6 +29,10 @@ object BackupRestore {
     private val gson = Gson()
     private const val MANIFEST = "manifest.json"
     private const val IMAGES_DIR = "images/"
+    private const val MAX_ZIP_ENTRIES = 5_000
+    private const val MAX_MANIFEST_BYTES = 2 * 1024 * 1024
+    private const val MAX_ENTRY_BYTES = 64L * 1024 * 1024
+    private const val MAX_TOTAL_BYTES = 1024L * 1024 * 1024
     const val ZIP_MIME = "application/zip"
     const val ZIP_SUGGESTED_NAME = "MakayWallpaper-backup.makaywp.zip"
 
@@ -70,9 +74,10 @@ object BackupRestore {
 
     private fun importJsonOnly(context: Context, uri: Uri): Boolean {
         return runCatching {
-            val text = context.contentResolver.openInputStream(uri)?.use { input ->
-                BufferedReader(InputStreamReader(input, Charsets.UTF_8)).readText()
+            val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                readBounded(input, MAX_MANIFEST_BYTES)
             } ?: return false
+            val text = String(bytes, Charsets.UTF_8)
             applyManifestJson(context, text, imageRemap = emptyMap())
         }.getOrDefault(false)
     }
@@ -132,19 +137,38 @@ object BackupRestore {
             try {
                 var manifestText: String? = null
                 val extracted = HashMap<String, File>()
+                var totalBytes = 0L
+                var entryCount = 0
 
                 context.contentResolver.openInputStream(uri)?.use { raw ->
                     ZipInputStream(BufferedInputStream(raw)).use { zip ->
                         var entry = zip.nextEntry
                         while (entry != null) {
+                            entryCount++
+                            check(entryCount <= MAX_ZIP_ENTRIES) { "Yedek çok fazla dosya içeriyor" }
                             val name = entry.name.replace('\\', '/')
-                            if (!entry.isDirectory && !name.contains("..")) {
+                            val safeName = !entry.isDirectory &&
+                                name.isNotBlank() &&
+                                !name.startsWith("/") &&
+                                !name.contains("..") &&
+                                !name.contains(":")
+                            if (safeName) {
                                 if (name == MANIFEST) {
-                                    manifestText = zip.readBytes().toString(Charsets.UTF_8)
+                                    val bytes = readBounded(zip, MAX_MANIFEST_BYTES)
+                                    totalBytes += bytes.size
+                                    check(totalBytes <= MAX_TOTAL_BYTES) { "Yedek boyutu sınırı aştı" }
+                                    manifestText = String(bytes, Charsets.UTF_8)
                                 } else if (name.startsWith(IMAGES_DIR)) {
+                                    val remaining = MAX_TOTAL_BYTES - totalBytes
+                                    check(remaining > 0) { "Yedek boyutu sınırı aştı" }
                                     val out = File(tempRoot, name.substringAfter(IMAGES_DIR))
+                                    val rootPath = tempRoot.canonicalPath + File.separator
+                                    check(out.canonicalPath.startsWith(rootPath)) { "Geçersiz yedek yolu" }
                                     out.parentFile?.mkdirs()
-                                    out.outputStream().use { zip.copyTo(it) }
+                                    val copied = out.outputStream().use { output ->
+                                        copyBounded(zip, output, minOf(MAX_ENTRY_BYTES, remaining))
+                                    }
+                                    totalBytes += copied
                                     extracted[name] = out
                                 }
                             }
@@ -201,6 +225,35 @@ object BackupRestore {
         WallpaperSettingsRepository.getInstance(context).importSnapshotJson(text)
         FolderWatchManager.refresh(context)
         return true
+    }
+
+    private fun readBounded(input: java.io.InputStream, maxBytes: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        while (true) {
+            val n = input.read(buffer)
+            if (n <= 0) break
+            if (out.size() + n > maxBytes) error("Dosya boyut sınırı aştı")
+            out.write(buffer, 0, n)
+        }
+        return out.toByteArray()
+    }
+
+    private fun copyBounded(
+        input: java.io.InputStream,
+        output: java.io.OutputStream,
+        maxBytes: Long
+    ): Long {
+        val buffer = ByteArray(32 * 1024)
+        var total = 0L
+        while (true) {
+            val n = input.read(buffer)
+            if (n <= 0) break
+            total += n
+            if (total > maxBytes) error("Yedek öğesi boyut sınırını aştı")
+            output.write(buffer, 0, n)
+        }
+        return total
     }
 
     private fun resolveLocalFile(context: Context, uriString: String): File? {

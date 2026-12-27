@@ -16,7 +16,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.service.wallpaper.WallpaperService
-import android.util.Log
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import com.makay.wallpaper.core.WallpaperApplier
@@ -24,6 +23,7 @@ import com.makay.wallpaper.core.WallpaperController
 import com.makay.wallpaper.data.WallpaperSettingsRepository
 import com.makay.wallpaper.domain.model.GestureAction
 import com.makay.wallpaper.domain.model.TransitionStyle
+import com.makay.wallpaper.util.AppLog
 import com.makay.wallpaper.util.PlatformManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -83,6 +83,7 @@ class MakayLiveWallpaperService : WallpaperService() {
             }
         }
 
+        @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
         override fun onCreate(surfaceHolder: SurfaceHolder?) {
             super.onCreate(surfaceHolder)
             val filter = IntentFilter(WallpaperController.ACTION_WALLPAPER_CHANGED)
@@ -191,7 +192,7 @@ class MakayLiveWallpaperService : WallpaperService() {
                 try {
                     WallpaperController.next(applicationContext)
                 } catch (e: Exception) {
-                    Log.w("MakayWallpaper", "Wallpaper visibility trigger failed", e)
+                    AppLog.w("MakayWallpaper", "Wallpaper visibility trigger failed", e)
                 }
             }
         }
@@ -264,10 +265,10 @@ class MakayLiveWallpaperService : WallpaperService() {
                             rotationDegrees = image.rotationDegrees, targetSize = request.size
                         )
                     } catch (e: Exception) {
-                        Log.w("MakayWallpaper", "Could not prepare live wallpaper: ${e.javaClass.simpleName}")
+                        AppLog.w("MakayWallpaper", "Could not prepare live wallpaper: ${e.javaClass.simpleName}")
                         null
                     } catch (_: OutOfMemoryError) {
-                        Log.w("MakayWallpaper", "Not enough memory to prepare live wallpaper")
+                        AppLog.w("MakayWallpaper", "Not enough memory to prepare live wallpaper")
                         null
                     }
                 }

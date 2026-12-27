@@ -3,12 +3,12 @@ package com.makay.wallpaper.receiver
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.util.Log
 import com.makay.wallpaper.core.WallpaperController
 import com.makay.wallpaper.core.WallpaperScheduler
 import com.makay.wallpaper.data.ScheduleRepository
 import com.makay.wallpaper.data.WallpaperSettingsRepository
 import com.makay.wallpaper.domain.model.ScheduleType
+import com.makay.wallpaper.util.AppLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -59,7 +59,7 @@ class ScheduleReceiver : BroadcastReceiver() {
                     }
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Scheduled wallpaper action failed", e)
+                AppLog.e(TAG, "Scheduled wallpaper action failed", e)
                 runCatching {
                     when (action) {
                         ACTION_TIMER_TICK -> WallpaperScheduler.rescheduleTimerAfterChange(app)
@@ -68,7 +68,7 @@ class ScheduleReceiver : BroadcastReceiver() {
                             ?.let { WallpaperScheduler.scheduleAlarm(app, it) }
                         else -> Unit
                     }
-                }.onFailure { Log.e(TAG, "Failed to re-arm scheduled wallpaper action", it) }
+                }.onFailure { AppLog.e(TAG, "Failed to re-arm scheduled wallpaper action", it) }
             } finally {
                 pending.finish()
             }

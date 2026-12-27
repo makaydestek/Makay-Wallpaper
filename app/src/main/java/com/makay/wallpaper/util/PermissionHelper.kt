@@ -36,6 +36,14 @@ object PermissionHelper {
         }
     }
 
+    fun hasNotificationPermission(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
     fun findActivity(context: Context): Activity? {
         var ctx: Context? = context
         while (ctx is ContextWrapper) {

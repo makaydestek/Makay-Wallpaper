@@ -14,11 +14,14 @@ import androidx.core.content.getSystemService
 import com.makay.wallpaper.BuildConfig
 import com.makay.wallpaper.MainActivity
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.FilterInputStream
+import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 
 /**
@@ -48,6 +51,7 @@ class AppUpdateRepository(context: Context) {
 
     fun checkForUpdate(force: Boolean = false): AvailableUpdate? {
         if (!force && !shouldCheckAutomatically()) return null
+        cleanupStaleDownloads()
         val release = fetchLatestReleaseJson()
         markCheckedNow()
         if (release.optBoolean("draft") || release.optBoolean("prerelease")) return null
@@ -137,18 +141,18 @@ class AppUpdateRepository(context: Context) {
         val target = File(updateDir, safeName)
 
         try {
-            val conn = (URL(update.apkUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 30_000
-                readTimeout = 10 * 60_000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "MakayWallpaper/${BuildConfig.VERSION_NAME}")
-                setRequestProperty("Accept", "application/octet-stream,*/*")
-            }
+            val conn = openFollowingTrustedRedirects(
+                rawUrl = update.apkUrl,
+                connectTimeoutMs = 30_000,
+                readTimeoutMs = 10 * 60_000,
+                accept = "application/octet-stream,*/*"
+            ) { target -> assertDownloadUrl(target) }
             try {
                 check(conn.responseCode in 200..299) { "İndirme HTTP ${conn.responseCode}" }
                 val total = conn.contentLengthLong.takeIf { it > 0 }
                     ?: update.expectedSizeBytes
                     ?: -1L
+                check(total <= MAX_APK_DOWNLOAD_BYTES) { "APK boyutu izin verilen sınırı aştı" }
                 var lastPct = -1
                 val raw: InputStream = conn.inputStream
                 val counted = object : FilterInputStream(raw) {
@@ -157,6 +161,9 @@ class AppUpdateRepository(context: Context) {
                         val n = super.read(b, off, len)
                         if (n > 0) {
                             written += n
+                            if (written > MAX_APK_DOWNLOAD_BYTES) {
+                                throw IOException("APK boyutu izin verilen sınırı aştı")
+                            }
                             if (total > 0) {
                                 val pct = ((written * 100) / total).toInt().coerceIn(0, 100)
                                 if (pct != lastPct) {
@@ -173,6 +180,9 @@ class AppUpdateRepository(context: Context) {
                 conn.disconnect()
             }
             onProgress(100)
+            check(target.length() in 1..MAX_APK_DOWNLOAD_BYTES) {
+                "İndirilen APK boyutu geçersiz"
+            }
 
             when (
                 val verified = integrity.verifyDownloadedApk(
@@ -267,13 +277,14 @@ class AppUpdateRepository(context: Context) {
         val conn = (URL(apiLatest).openConnection() as HttpURLConnection).apply {
             connectTimeout = 12_000
             readTimeout = 20_000
+            instanceFollowRedirects = false
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("User-Agent", "MakayWallpaper/${BuildConfig.VERSION_NAME}")
         }
         try {
             if (conn.responseCode == 404) error("Henüz GitHub Release yok")
             check(conn.responseCode in 200..299) { "GitHub API ${conn.responseCode}" }
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val body = String(readBounded(conn.inputStream, MAX_TEXT_BYTES, "GitHub API yanıtı"), Charsets.UTF_8)
             return JSONObject(body)
         } finally {
             conn.disconnect()
@@ -281,17 +292,92 @@ class AppUpdateRepository(context: Context) {
     }
 
     private fun fetchText(url: String): String {
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 12_000
-            readTimeout = 30_000
-            instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "MakayWallpaper/${BuildConfig.VERSION_NAME}")
-        }
+        assertDownloadUrl(url)
+        val conn = openFollowingTrustedRedirects(
+            rawUrl = url,
+            connectTimeoutMs = 12_000,
+            readTimeoutMs = 30_000,
+            accept = "*/*"
+        ) { target -> assertDownloadUrl(target) }
         try {
             check(conn.responseCode in 200..299) { "Hash HTTP ${conn.responseCode}" }
-            return conn.inputStream.bufferedReader().use { it.readText() }
+            return String(readBounded(conn.inputStream, MAX_TEXT_BYTES, "Hash dosyası"), Charsets.UTF_8)
         } finally {
             conn.disconnect()
+        }
+    }
+
+    private fun assertDownloadUrl(url: String) {
+        when (val check = integrity.assertTrustedDownloadUrl(url)) {
+            is ApkIntegrityVerifier.Result.Failed -> error(check.message)
+            ApkIntegrityVerifier.Result.Ok -> Unit
+        }
+    }
+
+    /** Yönlendirmeleri elle izler; her hedef HTTPS ve güvenilir GitHub alan adı olmalıdır. */
+    private fun openFollowingTrustedRedirects(
+        rawUrl: String,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
+        accept: String,
+        validateTarget: (String) -> Unit
+    ): HttpURLConnection {
+        var current = rawUrl
+        validateTarget(current)
+        var hops = 0
+        while (true) {
+            val conn = (URL(current).openConnection() as HttpURLConnection).apply {
+                connectTimeout = connectTimeoutMs
+                readTimeout = readTimeoutMs
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", "MakayWallpaper/${BuildConfig.VERSION_NAME}")
+                setRequestProperty("Accept", accept)
+            }
+            val code = try {
+                conn.responseCode
+            } catch (e: Exception) {
+                conn.disconnect()
+                throw e
+            }
+            if (code in 300..399 && code != 304) {
+                val location = conn.getHeaderField("Location")
+                conn.disconnect()
+                check(!location.isNullOrBlank()) { "Yönlendirme adresi yok (HTTP $code)" }
+                hops++
+                check(hops <= MAX_REDIRECTS) { "Çok fazla yönlendirme" }
+                val resolved = runCatching { URI(current).resolve(location.trim()).toString() }
+                    .getOrNull() ?: error("Geçersiz yönlendirme adresi")
+                check(ApkIntegrityVerifier.isTrustedRedirectUrl(resolved)) {
+                    "Güvenilmeyen yönlendirme adresi"
+                }
+                validateTarget(resolved)
+                current = resolved
+                continue
+            }
+            return conn
+        }
+    }
+
+    private fun readBounded(input: InputStream, maxBytes: Int, label: String): ByteArray {
+        input.use { stream ->
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(8 * 1024)
+            while (true) {
+                val n = stream.read(buffer)
+                if (n <= 0) break
+                check(out.size() + n <= maxBytes) { "$label izin verilen boyutu aştı" }
+                out.write(buffer, 0, n)
+            }
+            return out.toByteArray()
+        }
+    }
+
+    private fun cleanupStaleDownloads() {
+        val cutoff = System.currentTimeMillis() - STALE_DOWNLOAD_MS
+        runCatching {
+            updateDir.listFiles()?.forEach { file ->
+                if (file.isFile && file.lastModified() < cutoff) file.delete()
+            }
         }
     }
 
@@ -304,6 +390,10 @@ class AppUpdateRepository(context: Context) {
         const val EXTRA_UPDATE_TAG = "app_update_tag"
         private const val PREFS = "app_update"
         private const val KEY_LAST_CHECK_MS = "last_check_ms"
+        private const val MAX_REDIRECTS = 5
+        private const val MAX_TEXT_BYTES = 128 * 1024
+        private const val STALE_DOWNLOAD_MS = 24L * 60L * 60L * 1000L
+        const val MAX_APK_DOWNLOAD_BYTES = 300L * 1024L * 1024L
 
         fun normalizeVersion(raw: String): String =
             raw.trim().removePrefix("v").removePrefix("V").trim()

@@ -5,13 +5,13 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.SystemClock
-import android.util.Log
 import com.makay.wallpaper.data.AlbumRepository
 import com.makay.wallpaper.data.WallpaperSettingsRepository
 import com.makay.wallpaper.domain.model.GestureAction
 import com.makay.wallpaper.domain.model.PlayOrder
 import com.makay.wallpaper.domain.model.WallpaperImage
 import com.makay.wallpaper.domain.model.WallpaperTarget
+import com.makay.wallpaper.util.AppLog
 import com.makay.wallpaper.util.LiveWallpaperHelper
 import com.makay.wallpaper.widget.WallpaperWidgetProvider
 import java.util.Calendar
@@ -323,7 +323,7 @@ object WallpaperController {
             try {
                 performGesture(app, action)
             } catch (e: Exception) {
-                Log.e("MakayWallpaper", "Wallpaper gesture failed", e)
+                AppLog.e("MakayWallpaper", "Wallpaper gesture failed", e)
             }
         }
     }
