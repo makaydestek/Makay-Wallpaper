@@ -53,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
@@ -286,25 +285,30 @@ private fun ImageHero(
                     .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.46f).dp)
                     .aspectRatio(ratio)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clipToBounds()
+                    // clipToBounds() kaldırıldı: graphicsLayer(clip=true) içeride kırpar,
+                    // böylece onSizeChanged zoom sırasında gereksiz tetiklenmez.
                     .onSizeChanged { boxSize = it }
                     .pointerInput(image.uri) {
-                        // Initial geçiş: iki parmak hareketi, dikey liste kaydırmasından önce yakalanır
+                        // Initial geçiş: iki parmak hareketi, dikey liste kaydırmasından önce yakalanır.
+                        // Tek parmak + zoom==1 ise hiçbir şey tüketilmez; alt bileşenler (butonlar) çalışır.
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                             do {
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
                                 val pressed = event.changes.count { it.pressed }
-                                if (pressed > 1 || zoom > 1f) {
+                                val isMultiTouch = pressed > 1
+                                val isPanning = zoom > 1f && pressed == 1
+                                if (isMultiTouch || isPanning) {
                                     val oldZoom = zoom
                                     val newZoom = (oldZoom * event.calculateZoom()).coerceIn(1f, MAX_ZOOM)
                                     // Parmak merkezinden yakınlaştır
                                     val c = event.calculateCentroid(useCurrent = true) -
                                         Offset(boxSize.width / 2f, boxSize.height / 2f)
-                                    val ratio = newZoom / oldZoom
-                                    val moved = c - (c - pan) * ratio + event.calculatePan()
+                                    val zoomRatio = newZoom / oldZoom
+                                    val moved = c - (c - pan) * zoomRatio + event.calculatePan()
                                     zoom = newZoom
                                     pan = if (newZoom <= 1f) Offset.Zero else clampPan(moved, newZoom)
+                                    // Yalnızca gerçekten hareket eden parmakları tüket
                                     event.changes.forEach { if (it.positionChanged()) it.consume() }
                                 }
                             } while (event.changes.any { it.pressed })
@@ -323,6 +327,9 @@ private fun ImageHero(
                                 scaleY = zoom
                                 translationX = pan.x
                                 translationY = pan.y
+                                // graphicsLayer seviyesinde kırp — clipToBounds() yerine geçer
+                                // ve layout ölçümünü etkilemez (boxSize kararlı kalır).
+                                clip = true
                             },
                         contentScale = ContentScale.Fit,
                         filterQuality = FilterQuality.High
